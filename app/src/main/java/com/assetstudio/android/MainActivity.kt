@@ -691,16 +691,13 @@ private fun AssetStudioApp() {
                                                                     val textureType = h.types.getOrNull(textureObject.typeId)
                                                                         ?: error("Texture2D type metadata is missing")
                                                                     require((textureObject.classId ?: textureType.classId) == 28) { "Sprite pointer does not reference a Texture2D" }
-                                                                    val extracted = openSource().use {
-                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, textureObject, textureType)
-                                                                    }
-                                                                    var format = extracted.first
-                                                                    var bytes = extracted.second
+                                                                    val resolved = resolveMediaPayload(
+                                                                        context, files, sourceBytes, sourceUri, h, textureObject, textureType
+                                                                    )
+                                                                    var format = resolved.format
+                                                                    var bytes = resolved.bytes
                                                                     if (format == "Unity raw/compressed data") {
-                                                                        val textureFields = openSource().use {
-                                                                            SerializedObjectDecoder.decodeObjectFields(it, h, textureObject, textureType)
-                                                                        }
-                                                                        UnityTextureDecoder.decodeToPng(textureFields.fields, bytes)?.let { png ->
+                                                                        UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
                                                                             bytes = png
                                                                             format = "PNG"
                                                                         }
