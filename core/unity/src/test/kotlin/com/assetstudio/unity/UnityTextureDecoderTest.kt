@@ -111,19 +111,28 @@ class UnityTextureDecoderTest {
     }
 
     @Test
-    fun rejectsEtc2SpecialModeUntilItsDedicatedDecoderExists() {
-        val high = (31L shl 27) or (1L shl 24) or (1L shl 1)
-        val block = byteArrayOf(
-            (high ushr 24).toByte(), (high ushr 16).toByte(),
-            (high ushr 8).toByte(), high.toByte(), 0, 0, 0, 0
-        )
-        assertEquals(
-            null,
-            UnityTextureDecoder.decodeToPng(
-                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 45),
-                block
-            )
-        )
+    fun decodesEtc2TMode() {
+        val block = byteArrayOf(0xF9.toByte(), 0, 0, 2, 0, 0, 0, 0)
+        val pixels = UnityTextureDecoder.decodeEtc2Block(block, 0)
+        assertEquals(16, pixels.size)
+        assertEquals(listOf(221, 0, 0, 255), pixels[0].toList())
+    }
+
+    @Test
+    fun decodesEtc2HMode() {
+        val block = byteArrayOf(0, 0xF9.toByte(), 0, 2, 0, 0, 0, 0)
+        val pixels = UnityTextureDecoder.decodeEtc2Block(block, 0)
+        assertEquals(16, pixels.size)
+        assertEquals(255, pixels[0][3])
+    }
+
+    @Test
+    fun decodesEtc2PlanarMode() {
+        val block = byteArrayOf(0, 0, 0xF9.toByte(), 2, 0, 0, 0, 0)
+        val pixels = UnityTextureDecoder.decodeEtc2Block(block, 0)
+        assertEquals(16, pixels.size)
+        assertEquals(255, pixels[0][3])
+        assertEquals(255, pixels[15][3])
     }
 
     @Test
