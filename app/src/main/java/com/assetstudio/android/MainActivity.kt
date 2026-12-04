@@ -45,6 +45,84 @@ private data class PendingArchiveExport(val uri: Uri?, val sourceBytes: ByteArra
 private data class PendingRawExport(val uri: Uri?, val sourceBytes: ByteArray?, val fileName: String)
 private data class PendingMediaExport(val fileName: String, val bytes: ByteArray, val format: String)
 private data class MediaImagePreview(val name: String, val image: ImageBitmap, val format: String)
+private data class ResolvedMediaPayload(
+    val fields: Map<String, Any?>,
+    val format: String,
+    val bytes: ByteArray
+)
+
+/**
+ * Reads inline media first, then resolves Unity StreamingInfo against imported
+ * companion files such as .resS and .resource. Ambiguous matches are rejected.
+ */
+private fun resolveMediaPayload(
+    context: android.content.Context,
+    importedFiles: List<FileResult>,
+    sourceBytes: ByteArray?,
+    sourceUri: Uri?,
+    header: SerializedFileHeader,
+    objectInfo: SerializedObjectInfo,
+    typeInfo: SerializedTypeInfo
+): ResolvedMediaPayload {
+    fun openSerialized() = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+        ?: sourceUri?.let { context.contentResolver.openInputStream(it) }
+        ?: error("Cannot open SerializedFile")
+    val fields = openSerialized().use {
+        SerializedObjectDecoder.decodeObjectFields(it, header, objectInfo, typeInfo).fields
+    }
+    val inline = openSerialized().use {
+        SerializedObjectDecoder.extractMediaPayload(it, header, objectInfo, typeInfo)
+    }
+    if (inline.second.isNotEmpty()) return ResolvedMediaPayload(fields, inline.first, inline.second)
+
+    val stream = SerializedObjectDecoder.findStreamedResource(fields)
+        ?: error("No inline payload or external resource reference was found")
+    require(stream.size in 1..(512L * 1024 * 1024)) { "External media resource exceeds the 512 MB safety limit" }
+
+    val leafName = stream.path.substringAfterLast('/').substringAfterLast('\\')
+    val exact = importedFiles.filter { it.name.equals(leafName, ignoreCase = true) }
+    val extension = leafName.substringAfterLast('.', "").lowercase()
+    val companionCandidates = importedFiles.filter {
+        val name = it.name.lowercase()
+        when (extension) {
+            "ress" -> name.endsWith(".ress")
+            "resource" -> name.endsWith(".resource")
+            else -> false
+        }
+    }
+    val candidates = when {
+        exact.size == 1 -> exact
+        exact.size > 1 -> error("More than one imported file matches $leafName")
+        companionCandidates.size == 1 -> companionCandidates
+        companionCandidates.isEmpty() -> error("Companion resource not imported: $leafName")
+        else -> error("Cannot uniquely identify $leafName; ${companionCandidates.size} companion files were imported")
+    }
+    val resourceInput = context.contentResolver.openInputStream(candidates.single().uri)
+        ?: error("Cannot open companion resource: ${candidates.single().name}")
+    val bytes = resourceInput.use { input ->
+        var remaining = stream.offset
+        val skipBuffer = ByteArray(8192)
+        while (remaining > 0) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0) remaining -= skipped
+            else {
+                val read = input.read(skipBuffer, 0, minOf(skipBuffer.size.toLong(), remaining).toInt())
+                if (read < 0) error("External resource ended before the requested offset")
+                remaining -= read
+            }
+        }
+        val output = ByteArray(stream.size.toInt())
+        var position = 0
+        while (position < output.size) {
+            val read = input.read(output, position, output.size - position)
+            if (read < 0) error("External resource is shorter than its declared size")
+            position += read
+        }
+        output
+    }
+    val format = UnityAssetFeatureSupport.detectPayloadFormat(bytes) ?: "Unity raw/compressed data"
+    return ResolvedMediaPayload(fields, format, bytes)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
