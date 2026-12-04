@@ -14,6 +14,7 @@ data class TextAssetPreview(
 object SerializedObjectDecoder {
     private const val MAX_TEXT_ASSET_BYTES = 16 * 1024 * 1024
     private const val MAX_ARRAY_ITEMS = 1_000_000
+    private const val MAX_BINARY_FIELD_BYTES = 128 * 1024 * 1024
     private const val ALIGN_BYTES = 0x4000
 
     fun decodeTextAsset(
@@ -143,7 +144,7 @@ object SerializedObjectDecoder {
             }
             "TypelessData" -> {
                 val length = cursor.i32()
-                require(length in 0..MAX_TEXT_ASSET_BYTES) { "Invalid typeless data length" }
+                require(length in 0..MAX_BINARY_FIELD_BYTES) { "Invalid typeless data length" }
                 cursor.bytes(length)
             }
             "Array" -> {
@@ -152,11 +153,16 @@ object SerializedObjectDecoder {
                 val dataNode = node.children.firstOrNull { it.info.fieldName == "data" }
                     ?: node.children.lastOrNull()
                     ?: error("Array TypeTree has no data node")
-                require(count <= 16 * 1024 * 1024) { "Array is too large to decode safely" }
-                val values = ArrayList<Any?>(count)
-                repeat(count) { values += parseValue(dataNode, cursor) }
-                if (values.all { it is Int && it in 0..255 }) ByteArray(values.size) { (values[it] as Int).toByte() }
-                else values
+                val dataType = dataNode.info.typeName
+                if (dataType in setOf("UInt8", "char", "unsigned char", "SInt8")) {
+                    require(count <= MAX_BINARY_FIELD_BYTES) { "Binary array exceeds the safe decode limit" }
+                    cursor.bytes(count)
+                } else {
+                    require(count <= MAX_ARRAY_ITEMS) { "Array is too large to decode safely" }
+                    val values = ArrayList<Any?>(count)
+                    repeat(count) { values += parseValue(dataNode, cursor) }
+                    values
+                }
             }
             "bool" -> cursor.u8() != 0
             "char", "UInt8", "unsigned char" -> cursor.u8()
