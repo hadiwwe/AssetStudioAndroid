@@ -740,7 +740,7 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("IMAGE") }
                                                 }
-                                                if (resolvedClassId in setOf(21, 48, 114) && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                if (resolvedClassId in setOf(21, 48, 74, 90, 91, 95, 114) && typeInfo?.typeTree?.isNotEmpty() == true) {
                                                     TextButton(enabled = !busy, onClick = {
                                                         val sourceBytes = nestedBytes
                                                         val sourceUri = if (sourceBytes == null) current!!.uri else null
