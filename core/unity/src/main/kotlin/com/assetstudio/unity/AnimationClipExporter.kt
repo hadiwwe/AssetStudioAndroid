@@ -97,7 +97,64 @@ object AnimationClipExporter {
                     document["denseClipDecodeError"] = it.message ?: "Unable to decode DenseClip"
                 }
         }
+        findNamedValue(fields, "m_ConstantClip")?.let { constant ->
+            runCatching { decodeConstantClip(constant, fields, bindingRanges) }
+                .onSuccess { document["constantClip"] = it }
+                .onFailure {
+                    document["constantClipDecodeError"] = it.message ?: "Unable to decode ConstantClip"
+                }
+        }
         return UnityObjectJsonExporter.export(document, "AnimationClip")
+    }
+
+    private fun decodeConstantClip(
+        value: Any?,
+        fields: Map<String, Any?>,
+        bindings: List<BindingRange>
+    ): Map<String, Any?> {
+        val constant = value as? Map<*, *> ?: error("ConstantClip is not a map")
+        val data = when (val raw = constant["data"] ?: constant["m_Data"]) {
+            is List<*> -> raw.map { (it as? Number)?.toFloat() ?: error("ConstantClip value is not numeric") }
+            is FloatArray -> raw.toList()
+            else -> error("ConstantClip data array is missing")
+        }
+        require(data.all { it.isFinite() }) { "ConstantClip contains non-finite values" }
+        val streamed = findNamedValue(fields, "m_StreamedClip") as? Map<*, *>
+        val dense = findNamedValue(fields, "m_DenseClip") as? Map<*, *>
+        val acl = findNamedValue(fields, "m_ACLClip") as? Map<*, *>
+        fun count(map: Map<*, *>?, vararg names: String): Long =
+            names.firstNotNullOfOrNull { (map?.get(it) as? Number)?.toLong() } ?: 0L
+        val streamCount = count(streamed, "curveCount", "m_CurveCount")
+        val denseCount = count(dense, "m_CurveCount", "curveCount")
+        val aclCount = count(acl, "m_CurveCount", "curveCount")
+        val baseIndex = aclCount + streamCount + denseCount
+        require(baseIndex <= Int.MAX_VALUE) { "ConstantClip binding offset is too large" }
+        val frameCount = count(dense, "m_FrameCount", "frameCount")
+        val sampleRate = count(dense, "m_SampleRate", "sampleRate").toFloat()
+        val denseEnd = if (sampleRate > 0f) frameCount.toFloat() / sampleRate else 0f
+        val streamedFrames = streamed?.let {
+            runCatching { AnimationClipStreamDecoder.decodeStreamed(it).frames }.getOrNull()
+        }.orEmpty()
+        val streamedEnd = if (streamedFrames.size > 1) streamedFrames[streamedFrames.lastIndex - 1].time else 0f
+        val duration = maxOf(denseEnd, streamedEnd)
+        val curves = bindings.mapNotNull { binding ->
+            val start = maxOf(binding.startIndex.toLong(), baseIndex)
+            val end = minOf(binding.endIndex.toLong(), baseIndex + data.size)
+            if (start >= end) return@mapNotNull null
+            val offset = (start - baseIndex).toInt()
+            val length = (end - start).toInt()
+            val values = data.subList(offset, offset + length)
+            mapOf(
+                "binding" to binding.toJson(),
+                "start" to mapOf("time" to 0f, "values" to values),
+                "end" to mapOf("time" to duration, "values" to values)
+            )
+        }
+        return mapOf(
+            "dataCount" to data.size,
+            "duration" to duration,
+            "curves" to curves
+        )
     }
 
     private fun normalizeCurve(value: Any?, index: Int, decodePacked: Boolean): Map<String, Any?> {
