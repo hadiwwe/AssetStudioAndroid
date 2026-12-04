@@ -493,7 +493,17 @@ public sealed class AndroidAssetSession : IDisposable
             vertexCount = mesh.m_VertexCount,
             vertexComponents = mesh.m_Vertices?.Length ?? 0,
             normalComponents = mesh.m_Normals?.Length ?? 0,
-            uv0Components = mesh.m_UV0?.Length ?? 0,
+            uvChannels = new
+            {
+                uv0 = mesh.m_UV0?.Length ?? 0,
+                uv1 = mesh.m_UV1?.Length ?? 0,
+                uv2 = mesh.m_UV2?.Length ?? 0,
+                uv3 = mesh.m_UV3?.Length ?? 0,
+                uv4 = mesh.m_UV4?.Length ?? 0,
+                uv5 = mesh.m_UV5?.Length ?? 0,
+                uv6 = mesh.m_UV6?.Length ?? 0,
+                uv7 = mesh.m_UV7?.Length ?? 0
+            },
             tangentComponents = mesh.m_Tangents?.Length ?? 0,
             colorComponents = mesh.m_Colors?.Length ?? 0,
             triangleIndexCount = mesh.m_Indices?.Count ?? 0,
@@ -503,14 +513,45 @@ public sealed class AndroidAssetSession : IDisposable
                 index,
                 topology = subMesh.topology.ToString(),
                 decodedTriangleIndexCount = subMesh.indexCount,
+                firstByte = subMesh.firstByte,
                 firstVertex = subMesh.firstVertex,
                 vertexCount = subMesh.vertexCount,
                 baseVertex = subMesh.baseVertex
             }),
             boneCount = mesh.m_BindPose?.Length ?? 0,
+            boneNameHashes = mesh.m_BoneNameHashes,
+            bindPoses = mesh.m_BindPose?.Select(matrix => matrix.ToString()),
             skinWeightCount = mesh.m_Skin?.Count ?? 0,
+            skinWeights = mesh.m_Skin?.Select((weight, vertex) => new
+            {
+                vertex,
+                weights = weight.weight,
+                boneIndices = weight.boneIndex
+            }),
             blendShapeCount = mesh.m_Shapes?.shapes?.Count ?? 0,
-            blendShapeChannels = mesh.m_Shapes?.channels?.Select(channel => channel.name)
+            blendShapes = mesh.m_Shapes?.shapes?.Select(shape => new
+            {
+                shape.name,
+                shape.firstVertex,
+                shape.vertexCount,
+                shape.hasNormals,
+                shape.hasTangents
+            }),
+            blendShapeChannels = mesh.m_Shapes?.channels?.Select(channel => new
+            {
+                channel.name,
+                channel.nameHash,
+                channel.frameIndex,
+                channel.frameCount
+            }),
+            blendShapeFullWeights = mesh.m_Shapes?.fullWeights,
+            blendShapeDeltaVertices = mesh.m_Shapes?.vertices?.Select(vertex => new
+            {
+                vertex.index,
+                position = new[] { vertex.vertex.X, vertex.vertex.Y, vertex.vertex.Z },
+                normal = new[] { vertex.normal.X, vertex.normal.Y, vertex.normal.Z },
+                tangent = new[] { vertex.tangent.X, vertex.tangent.Y, vertex.tangent.Z }
+            })
         };
     }
 
