@@ -40,7 +40,7 @@ This is an incremental Android implementation, not yet feature parity with deskt
 
 ## Development
 
-APK generation is intentionally manual-only while features are being developed. The GitHub Actions workflow can be started with **Run workflow** when a test build is needed.
+APK generation is intentionally manual-only while features are being developed. The Android APK workflow can be started with **Run workflow** only when a test build is needed. A separate **Unity Core Tests** workflow runs parser/exporter unit tests on pushes and pull requests without building an APK.
 
 Requires JDK 17 and Android SDK platform 35.
 
