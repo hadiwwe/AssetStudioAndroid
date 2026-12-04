@@ -27,6 +27,8 @@ object AstcTextureExporter {
     }
 
     fun isAstcFormat(textureFormat: Int): Boolean = blockSize(textureFormat) != null
+    fun isAstcTexture(fields: Map<String, Any?>): Boolean =
+        fields.intField("m_TextureFormat")?.let(::isAstcFormat) == true
 
     fun formatLabel(textureFormat: Int): String? {
         val block = blockSize(textureFormat) ?: return null
