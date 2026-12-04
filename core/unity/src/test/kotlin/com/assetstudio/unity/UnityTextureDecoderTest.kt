@@ -1,0 +1,54 @@
+package com.assetstudio.unity
+
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+class UnityTextureDecoderTest {
+    @Test
+    fun decodesSolidRedDxt1BlockToPng() {
+        val fields = mapOf(
+            "m_Width" to 4,
+            "m_Height" to 4,
+            "m_TextureFormat" to 10
+        )
+        val dxt1RedBlock = byteArrayOf(
+            0x00, 0xF8.toByte(), 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00
+        )
+
+        val png = assertNotNull(UnityTextureDecoder.decodeToPng(fields, dxt1RedBlock))
+
+        assertContentEquals(
+            byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
+            png.copyOfRange(0, 8)
+        )
+        assertEquals(4, readInt(png, 16))
+        assertEquals(4, readInt(png, 20))
+    }
+
+    @Test
+    fun rejectsUnsupportedFormatsAndTruncatedBlocks() {
+        assertEquals(
+            null,
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 48),
+                ByteArray(16)
+            )
+        )
+        assertEquals(
+            null,
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 10),
+                ByteArray(7)
+            )
+        )
+    }
+
+    private fun readInt(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xff) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xff) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xff) shl 8) or
+            (bytes[offset + 3].toInt() and 0xff)
+}
