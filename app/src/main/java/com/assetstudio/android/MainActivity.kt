@@ -583,6 +583,35 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("VALUES") }
                                                 }
+                                                if (resolvedClassId in setOf(21, 48, 114) && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    val decoded = source.use {
+                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                    UnityObjectJsonExporter.export(decoded.fields, decoded.className)
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { json ->
+                                                                    pendingMediaExport = PendingMediaExport("asset_${obj.pathId}_object.json", json.toByteArray(Charsets.UTF_8), "JSON")
+                                                                    status = "اطلاعات Object به JSON تبدیل شد؛ آمادهٔ ذخیره است."
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "تبدیل Object به JSON انجام نشد: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("JSON") }
+                                                }
                                                 if (resolvedClassId == 43 && typeInfo?.typeTree?.isNotEmpty() == true) {
                                                     TextButton(enabled = !busy, onClick = {
                                                         val sourceBytes = nestedBytes
