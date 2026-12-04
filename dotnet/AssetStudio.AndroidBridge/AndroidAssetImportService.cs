@@ -42,6 +42,7 @@ public sealed class AndroidAssetImportService
             "assetstudio",
             Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(sessionDirectory);
+        AssetsManager? manager = null;
 
         try
         {
@@ -68,7 +69,9 @@ public sealed class AndroidAssetImportService
                 stagedPaths.Add(destination);
             }
 
-            var manager = new AssetsManager
+            cancellationToken.ThrowIfCancellationRequested();
+
+            manager = new AssetsManager
             {
                 Game = GameManager.GetGame(GameType.Normal),
                 Silent = false,
@@ -90,6 +93,17 @@ public sealed class AndroidAssetImportService
         }
         catch
         {
+            // Release any readers opened during a partially failed LoadFiles call
+            // before deleting the staged documents on Android.
+            try
+            {
+                manager?.Clear();
+            }
+            catch
+            {
+                // Preserve the original import/cancellation exception.
+            }
+
             TryDeleteDirectory(sessionDirectory);
             throw;
         }
