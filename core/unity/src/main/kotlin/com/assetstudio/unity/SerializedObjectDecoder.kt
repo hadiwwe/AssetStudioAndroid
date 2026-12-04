@@ -2,6 +2,8 @@ package com.assetstudio.unity
 
 import java.io.ByteArrayOutputStream
 
+data class SerializedObjectPointer(val fileId: Int, val pathId: Long)
+
 data class SerializedObjectFieldsPreview(val className: String, val fields: Map<String, Any?>, val byteSize: Int)
 
 data class TextAssetPreview(
@@ -80,6 +82,22 @@ object SerializedObjectDecoder {
         require(payload.isNotEmpty()) { "Media payload is empty" }
         val format = UnityAssetFeatureSupport.detectPayloadFormat(payload) ?: "Unity raw/compressed data"
         return format to payload
+    }
+
+    fun findObjectPointer(fields: Map<String, Any?>, fieldName: String): SerializedObjectPointer? {
+        val value = findField(fields, fieldName)
+        val map = value as? Map<*, *> ?: return null
+        val fileId = when (val raw = map["m_FileID"]) {
+            is Int -> raw
+            is Long -> raw.toInt()
+            else -> return null
+        }
+        val pathId = when (val raw = map["m_PathID"]) {
+            is Long -> raw
+            is Int -> raw.toLong()
+            else -> return null
+        }
+        return SerializedObjectPointer(fileId, pathId)
     }
 
     private fun findFirstByteArray(value: Any?): ByteArray? {
