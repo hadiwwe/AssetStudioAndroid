@@ -42,6 +42,35 @@ object AnimationClipExporter {
         )
         findNamedValue(fields, "m_AnimationClipSettings")?.let { document["clipSettings"] = it }
         findNamedValue(fields, "m_Events")?.let { document["events"] = it }
+        (findNamedValue(fields, "m_StreamedClip") as? Map<*, *>)?.let { streamed ->
+            runCatching { AnimationClipStreamDecoder.decodeStreamed(streamed) }
+                .onSuccess { decoded ->
+                    document["streamedClip"] = mapOf(
+                        "curveCount" to decoded.curveCount,
+                        "frameCount" to decoded.frames.size,
+                        "frames" to decoded.frames.map { frame ->
+                            mapOf("time" to frame.time, "keys" to frame.keys.map { key ->
+                                mapOf("index" to key.index, "coefficients" to key.coefficients,
+                                    "value" to key.value, "inSlope" to key.inSlope, "outSlope" to key.outSlope)
+                            } }
+                        }
+                    )
+                }
+                .onFailure { document["streamedClipDecodeError"] = it.message ?: "Unable to decode StreamedClip" }
+        }
+        (findNamedValue(fields, "m_DenseClip") as? Map<*, *>)?.let { dense ->
+            runCatching { AnimationClipStreamDecoder.decodeDense(dense) }
+                .onSuccess { decoded ->
+                    document["denseClip"] = mapOf(
+                        "frameCount" to decoded.frameCount,
+                        "curveCount" to decoded.curveCount,
+                        "sampleRate" to decoded.sampleRate,
+                        "beginTime" to decoded.beginTime,
+                        "frames" to decoded.frames
+                    )
+                }
+                .onFailure { document["denseClipDecodeError"] = it.message ?: "Unable to decode DenseClip" }
+        }
         return UnityObjectJsonExporter.export(document, "AnimationClip")
     }
 
