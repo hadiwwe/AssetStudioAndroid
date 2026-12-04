@@ -202,6 +202,18 @@ public sealed class AndroidAssetSession : IDisposable
     public IReadOnlyList<AndroidAssetFileSummary> Files { get; }
     public int TotalObjectCount => Files.Sum(file => file.ObjectCount);
 
+    private static string GetObjectDisplayName(AssetStudio.Object assetObject) =>
+        assetObject switch
+        {
+            AssetStudio.Texture2D texture =>
+                $"{texture.m_Name} ({texture.m_Width}×{texture.m_Height}, {texture.m_TextureFormat})",
+            AssetStudio.AudioClip audio =>
+                $"{audio.m_Name} ({audio.m_Length:F1}s, {audio.m_Frequency}Hz, {audio.m_CompressionFormat})",
+            _ => string.IsNullOrWhiteSpace(assetObject.Name)
+                ? assetObject.type.ToString()
+                : assetObject.Name
+        };
+
     public IReadOnlyList<AndroidAssetObjectSummary> GetObjectSummaries()
     {
         ThrowIfDisposed();
@@ -212,7 +224,7 @@ public sealed class AndroidAssetSession : IDisposable
                     file.fileName,
                     assetObject.m_PathID,
                     assetObject.type.ToString(),
-                    string.IsNullOrWhiteSpace(assetObject.Name) ? assetObject.type.ToString() : assetObject.Name,
+                    GetObjectDisplayName(assetObject),
                     assetObject.byteSize)))
             .OrderBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.PathId)
@@ -238,12 +250,70 @@ public sealed class AndroidAssetSession : IDisposable
             throw new KeyNotFoundException($"Unity object {pathId} was not found in {fileName}.");
         }
 
-        byte[] payload = assetObject is AssetStudio.TextAsset textAsset
-            ? textAsset.m_Script
-            : assetObject.GetRawData();
+        byte[] payload = assetObject switch
+        {
+            AssetStudio.TextAsset textAsset => textAsset.m_Script,
+            AssetStudio.Texture2D texture => texture.image_data.GetData(),
+            AssetStudio.AudioClip audioClip => audioClip.m_AudioData.GetData(),
+            _ => assetObject.GetRawData()
+        };
 
         destination.Write(payload, 0, payload.Length);
     }
+
+    public string GetObjectExportFileName(AndroidAssetObjectSummary item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ThrowIfDisposed();
+
+        var assetObject = FindObject(item.FileName, item.PathId);
+        var safeName = MakeSafeFileName(item.Name);
+
+        return assetObject switch
+        {
+            AssetStudio.Texture2D texture =>
+                $"{safeName}_{item.PathId}_{texture.m_Width}x{texture.m_Height}.texturedata",
+            AssetStudio.AudioClip audioClip =>
+                $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
+            AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
+            _ => $"{safeName}_{item.PathId}.bin"
+        };
+    }
+
+    private AssetStudio.Object FindObject(string fileName, long pathId)
+    {
+        var sourceFile = Manager.assetsFileList.FirstOrDefault(file =>
+            string.Equals(file.fileName, fileName, StringComparison.Ordinal));
+        return sourceFile?.Objects.FirstOrDefault(item => item.m_PathID == pathId)
+            ?? throw new KeyNotFoundException($"Unity object {pathId} was not found in {fileName}.");
+    }
+
+    private static string MakeSafeFileName(string name)
+    {
+        var safeName = Path.GetFileName(name);
+        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
+        {
+            safeName = safeName.Replace(invalidCharacter, '_');
+        }
+
+        return string.IsNullOrWhiteSpace(safeName) ? "unity_asset" : safeName;
+    }
+
+    private static string GetAudioExtension(AssetStudio.AudioCompressionFormat format) =>
+        format switch
+        {
+            AssetStudio.AudioCompressionFormat.Vorbis => ".ogg",
+            AssetStudio.AudioCompressionFormat.MP3 => ".mp3",
+            AssetStudio.AudioCompressionFormat.AAC => ".aac",
+            AssetStudio.AudioCompressionFormat.PCM => ".pcm",
+            AssetStudio.AudioCompressionFormat.ADPCM => ".adpcm",
+            AssetStudio.AudioCompressionFormat.ATRAC9 => ".at9",
+            AssetStudio.AudioCompressionFormat.XMA => ".xma",
+            AssetStudio.AudioCompressionFormat.GCADPCM => ".gcadpcm",
+            AssetStudio.AudioCompressionFormat.PSMVAG => ".vag",
+            AssetStudio.AudioCompressionFormat.HEVAG => ".hevag",
+            _ => ".audiodata"
+        };
 
     private void ThrowIfDisposed()
     {
