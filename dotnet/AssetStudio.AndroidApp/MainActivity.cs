@@ -182,6 +182,7 @@ public sealed class MainActivity : Activity
             var service = new AndroidAssetImportService(ApplicationContext!);
             var newSession = await Task.Run(() => service.LoadUris(selectedUris));
             var newObjects = await Task.Run(() => newSession.GetObjectSummaries());
+            var externalReferences = newSession.GetExternalReferenceSummaries();
 
             _session?.Dispose();
             _session = newSession;
@@ -194,10 +195,21 @@ public sealed class MainActivity : Activity
                 global::Android.Resource.Id.Text1,
                 _objects.Select(item => item.DisplayLabel).ToArray());
 
+            var unresolvedReferences = externalReferences
+                .Where(reference => !reference.IsLoaded)
+                .Select(reference => $"{reference.SourceFile} → {reference.PathName}")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToArray();
+
             _status.Text =
                 $"Loaded files: {_session.Files.Count}  •  Unity objects: {_objects.Count}\n" +
                 string.Join("\n", _session.Files.Select(file =>
-                    $"{file.FileName} — {file.ObjectCount} objects — Unity {file.UnityVersion}"));
+                    $"{file.FileName} — {file.ObjectCount} objects — Unity {file.UnityVersion}")) +
+                $"\nExternal references: {externalReferences.Count}  •  Resolved in import: {externalReferences.Count(reference => reference.IsLoaded)}" +
+                (unresolvedReferences.Length == 0
+                    ? string.Empty
+                    : "\nNot imported:\n" + string.Join("\n", unresolvedReferences));
         }
         catch (Exception exception)
         {
