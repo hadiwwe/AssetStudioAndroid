@@ -393,7 +393,7 @@ public sealed class AndroidAssetSession : IDisposable
             ["enabled"] = behaviour.m_Enabled != 0,
             ["scriptReferenceName"] = behaviour.m_Script?.Name,
             ["customSerializedDataAvailable"] = false,
-            ["note"] = "Custom MonoBehaviour fields need the matching Unity TypeTree or game-specific class database; this export reports the parsed script/header metadata."
+            ["note"] = "Custom fields are included when the imported Unity file contains an embedded TypeTree. If no TypeTree is present, game-specific class definitions are still required."
         };
 
         if (behaviour.m_Script?.TryGet(out var script) == true)
@@ -401,6 +401,23 @@ public sealed class AndroidAssetSession : IDisposable
             info["scriptClass"] = script.m_ClassName;
             info["scriptNamespace"] = script.m_Namespace;
             info["scriptAssembly"] = script.m_AssemblyName;
+        }
+
+        try
+        {
+            // AssetStudio's Object.ToType() reads the object's embedded serialized
+            // TypeTree and returns its fields as an OrderedDictionary.
+            var serializedFields = behaviour.ToType();
+            if (serializedFields is { Count: > 0 })
+            {
+                info["customSerializedDataAvailable"] = true;
+                info["customDataSource"] = "embedded Unity TypeTree";
+                info["customSerializedData"] = serializedFields;
+            }
+        }
+        catch (Exception exception)
+        {
+            info["customSerializedDataError"] = exception.Message;
         }
 
         return info;
