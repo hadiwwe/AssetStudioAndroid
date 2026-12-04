@@ -11,7 +11,7 @@ import java.util.zip.ZipOutputStream
  */
 object AstcTextureExporter {
     private const val MAX_MIP_LEVELS = 16
-    private const val MAX_COMPRESSED_BYTES = 512L * 1024L * 1024L
+    private const val MAX_COMPRESSED_BYTES = 128L * 1024L * 1024L
     private const val ASTC_MAGIC = 0x5CA1AB13L
 
     data class BlockSize(val x: Int, val y: Int)
@@ -77,6 +77,8 @@ object AstcTextureExporter {
         compressedBlocks: ByteArray
     ): ByteArray? {
         if (width <= 0 || height <= 0 || width > 0xFFFFFF || height > 0xFFFFFF) return null
+        if (blockSize.x !in setOf(4, 5, 6, 8, 10, 12) ||
+            blockSize.y !in setOf(4, 5, 6, 8, 10, 12)) return null
         val blocksX = (width.toLong() + blockSize.x - 1L) / blockSize.x
         val blocksY = (height.toLong() + blockSize.y - 1L) / blockSize.y
         val expected = blocksX * blocksY * 16L
