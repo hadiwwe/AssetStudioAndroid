@@ -94,6 +94,39 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun decodesEtc2RgbBaseModeToPng() {
+        // Non-overflow ETC2 RGB blocks share ETC1 individual/differential modes.
+        val png = assertNotNull(
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 45),
+                ByteArray(8)
+            )
+        )
+        assertContentEquals(
+            byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
+            png.copyOfRange(0, 8)
+        )
+        assertEquals(4, readInt(png, 16))
+        assertEquals(4, readInt(png, 20))
+    }
+
+    @Test
+    fun rejectsEtc2SpecialModeUntilItsDedicatedDecoderExists() {
+        val high = (31L shl 27) or (1L shl 24) or (1L shl 1)
+        val block = byteArrayOf(
+            (high ushr 24).toByte(), (high ushr 16).toByte(),
+            (high ushr 8).toByte(), high.toByte(), 0, 0, 0, 0
+        )
+        assertEquals(
+            null,
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 45),
+                block
+            )
+        )
+    }
+
+    @Test
     fun rejectsTexturesAboveMobilePixelLimitBeforeAllocating() {
         assertEquals(
             null,
