@@ -601,8 +601,7 @@ private fun AssetStudioApp() {
                                 Text("فیلدهای اصلی: ${details.fieldNames.joinToString()}")
                                 Spacer(Modifier.height(8.dp))
                                 Text("ساختار TypeTree (حداکثر 160 سطر):")
-                                Text(details.schemaPreview.joinToString("\
-").ifBlank { "ساختار در فایل موجود نیست." })
+                                Text(details.schemaPreview.joinToString(" | ").ifBlank { "ساختار در فایل موجود نیست." })
                             }
                         },
                         confirmButton = { TextButton(onClick = { selectedAssetDetails = null }) { Text("بستن") } }
