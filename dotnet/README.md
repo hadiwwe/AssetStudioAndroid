@@ -56,6 +56,9 @@ compares imported basenames to reduce false unresolved-dependency reports.
 If an import fails partway through parsing, the partially initialized
 AssetStudio manager is cleared before staged cache files are removed.
 
+Large Mesh inspection is serialized off the Android UI thread to avoid blocking
+interaction while skinning and blend-shape metadata is collected.
+
 Game-specific profiles, persistent URI permissions, and large-file streaming
 remain follow-up work.
 
