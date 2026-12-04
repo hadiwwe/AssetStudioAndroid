@@ -31,7 +31,13 @@ data class SerializedObjectInfo(
     val scriptTypeIndex: Int? = null
 )
 
-data class SerializedExternalReference(\n    val guid: String,\n    val type: Int,\n    val path: String\n)\n\ndata class SerializedFileHeader(
+data class SerializedExternalReference(
+    val guid: String,
+    val type: Int,
+    val path: String
+)
+
+data class SerializedFileHeader(
     val metadataSize: Long,
     val fileSize: Long,
     val formatVersion: Long,
@@ -44,7 +50,8 @@ data class SerializedExternalReference(\n    val guid: String,\n    val type: In
     val types: List<SerializedTypeInfo> = emptyList(),
     val objects: List<SerializedObjectInfo> = emptyList(),
     val metadataParsed: Boolean = false,
-    val warning: String? = null
+    val warning: String? = null,
+    val externalReferences: List<SerializedExternalReference> = emptyList()
 ) {
     val objectCount: Int get() = objects.size
 }
@@ -189,9 +196,29 @@ object SerializedFileReader {
                 )
             }
 
+            // Script-type records precede external references in SerializedFile metadata.
+            if (version >= 11) {
+                val scriptTypeCount = cursor.i32()
+                require(scriptTypeCount in 0..MAX_TYPES) { "Invalid script type count" }
+                repeat(scriptTypeCount) {
+                    cursor.i32()
+                    if (version >= 17) cursor.i64() else cursor.i32().toLong()
+                }
+            }
+            val externalCount = cursor.i32()
+            require(externalCount in 0..MAX_TYPES) { "Invalid external reference count: $externalCount" }
+            val externalReferences = ArrayList<SerializedExternalReference>(externalCount)
+            repeat(externalCount) {
+                cursor.cString(4096)
+                val guid = cursor.bytes(16).toHex()
+                val externalType = cursor.i32()
+                val path = cursor.cString(16 * 1024)
+                externalReferences += SerializedExternalReference(guid, externalType, path)
+            }
+
             SerializedFileHeader(
                 metadataSize, fileSize, version, dataOffset, endian, unityVersion, platform,
-                typeTreeEnabled, headerSize, types, objects, true, null
+                typeTreeEnabled, headerSize, types, objects, true, null, externalReferences
             )
         } catch (error: Exception) {
             SerializedFileHeader(
