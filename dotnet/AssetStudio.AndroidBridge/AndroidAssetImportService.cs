@@ -217,22 +217,48 @@ public sealed class AndroidAssetSession : IDisposable
                 : assetObject.Name
         };
 
+    private static string NormalizeReferenceFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return string.Empty;
+        }
+
+        var normalized = fileName.Trim().Replace('\\', '/');
+        var separator = normalized.LastIndexOf('/');
+        return separator >= 0 ? normalized[(separator + 1)..] : normalized;
+    }
+
     public IReadOnlyList<AndroidAssetExternalReferenceSummary> GetExternalReferenceSummaries()
     {
         ThrowIfDisposed();
+        // External reference fileName values can contain relative folders and
+        // either Windows or Unix separators. Compare normalized basenames as well
+        // as the original names so Android imports do not report false misses.
         var loadedNames = Manager.assetsFileList
-            .Select(file => file.fileName)
+            .SelectMany(file => new[]
+            {
+                file.fileName,
+                NormalizeReferenceFileName(file.fileName)
+            })
+            .Where(name => !string.IsNullOrWhiteSpace(name))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return Manager.assetsFileList
             .SelectMany(file => file.m_Externals.Select(reference =>
-                new AndroidAssetExternalReferenceSummary(
+            {
+                var normalizedName = NormalizeReferenceFileName(reference.fileName);
+                var isLoaded = loadedNames.Contains(reference.fileName) ||
+                    (!string.IsNullOrWhiteSpace(normalizedName) && loadedNames.Contains(normalizedName));
+
+                return new AndroidAssetExternalReferenceSummary(
                     file.fileName,
                     reference.guid.ToString(),
                     reference.type,
                     reference.pathName,
                     reference.fileName,
-                    loadedNames.Contains(reference.fileName))))
+                    isLoaded);
+            }))
             .ToArray();
     }
 
