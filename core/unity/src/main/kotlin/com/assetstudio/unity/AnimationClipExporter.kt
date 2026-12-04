@@ -73,7 +73,7 @@ object AnimationClipExporter {
         fun packed(name: String): Map<*, *>? = record[name] as? Map<*, *>
         runCatching { packed("m_Times")?.let { decoded["quantizedTimes"] = PackedVectorDecoder.decodePackedIntVector(it).values.toList() } }
             .onFailure { decoded["timesDecodeError"] = it.message ?: "Unable to decode packed times" }
-        runCatching { packed("m_Values")?.let { decoded["quaternions"] = PackedVectorDecoder.decodePackedQuaternionVector(it).values } }
+        runCatching { packed("m_Values")?.let { decoded["quaternions"] = PackedVectorDecoder.decodePackedQuaternionVector(it).values.map { quaternion -> quaternion.toList() } } }
             .onFailure { decoded["valuesDecodeError"] = it.message ?: "Unable to decode packed quaternions" }
         runCatching { packed("m_Slopes")?.let { decoded["slopes"] = PackedVectorDecoder.decodePackedFloatVector(it).values.toList() } }
             .onFailure { decoded["slopesDecodeError"] = it.message ?: "Unable to decode packed slopes" }
