@@ -33,8 +33,9 @@ object UnityObjectJsonExporter {
                 out.append("{\"\$binary\": true, \"length\": ").append(value.size).append('}')
             }
             is Map<*, *> -> {
+                require(value.size <= MAX_COLLECTION_ITEMS) { "Object has too many fields to export" }
                 out.append('{')
-                val entries = value.entries.take(MAX_COLLECTION_ITEMS)
+                val entries = value.entries
                 entries.forEachIndexed { index, entry ->
                     if (index > 0) out.append(',')
                     out.append('\n').append("  ".repeat(depth + 1))
@@ -67,7 +68,7 @@ object UnityObjectJsonExporter {
 
     private fun appendString(out: StringBuilder, value: String) {
         out.append('"')
-        value.forEach { ch ->
+        value.forEachIndexed { index, ch ->
             when (ch) {
                 '"' -> out.append("\\\"")
                 '\\' -> out.append("\\\\")
@@ -76,7 +77,9 @@ object UnityObjectJsonExporter {
                 '\t' -> out.append("\\t")
                 else -> if (ch.code < 0x20) out.append("\\u%04x".format(ch.code)) else out.append(ch)
             }
+            if (index % 4096 == 0) require(out.length <= MAX_OUTPUT_CHARS) { "JSON output exceeds the safe size limit" }
         }
         out.append('"')
+        require(out.length <= MAX_OUTPUT_CHARS) { "JSON output exceeds the safe size limit" }
     }
 }
