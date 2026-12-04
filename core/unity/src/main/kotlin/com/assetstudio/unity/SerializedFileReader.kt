@@ -242,6 +242,38 @@ object SerializedFileReader {
         623L to "Vector3", 632L to "Vector4"
     )
 
+    /** Copies one object's raw serialized bytes directly to the destination stream. */
+    fun copyObjectData(
+        input: InputStream,
+        output: java.io.OutputStream,
+        header: SerializedFileHeader,
+        objectInfo: SerializedObjectInfo
+    ) {
+        require(header.metadataParsed) { "SerializedFile metadata was not parsed successfully" }
+        require(objectInfo.byteSize in 0..(512L * 1024 * 1024)) { "Object is too large to export safely" }
+        var toSkip = header.dataOffset + objectInfo.byteStart
+        require(toSkip >= 0) { "Invalid object offset" }
+        while (toSkip > 0) {
+            val skipped = input.skip(toSkip)
+            if (skipped > 0) {
+                toSkip -= skipped
+            } else {
+                if (input.read() < 0) error("Unexpected end of SerializedFile before object data")
+                toSkip--
+            }
+        }
+        var remaining = objectInfo.byteSize
+        val buffer = ByteArray(64 * 1024)
+        while (remaining > 0) {
+            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+            if (read < 0) error("Unexpected end of SerializedFile while exporting object")
+            if (read == 0) continue
+            output.write(buffer, 0, read)
+            remaining -= read
+        }
+        output.flush()
+    }
+
     private fun readAtMost(input: InputStream, maximum: Int): ByteArray {
         if (maximum <= 0) return ByteArray(0)
         val out = ByteArrayOutputStream(minOf(maximum, 8192))
