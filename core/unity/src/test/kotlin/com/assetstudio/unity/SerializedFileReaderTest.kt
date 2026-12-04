@@ -86,8 +86,10 @@ class SerializedFileReaderTest {
         while ((48 + metadata.size()) % 4 != 0) metadata.write(0)
         metadata.writeLongLe(9876543210L)
         metadata.writeLongLe(0L) // 64-bit relative data offset
-        metadata.writeIntLe(2)
-        metadata.writeIntLe(0)
+        metadata.writeIntLe(2) // object byte size
+        metadata.writeIntLe(0) // type index
+        metadata.writeIntLe(0) // script type count
+        metadata.writeIntLe(0) // external reference count
 
         val dataOffset = 48 + metadata.size()
         val payload = byteArrayOf(7, 8)
