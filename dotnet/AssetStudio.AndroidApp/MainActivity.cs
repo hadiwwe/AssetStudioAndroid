@@ -86,9 +86,9 @@ public sealed class MainActivity : Activity
 
         _searchBox = new EditText(this)
         {
-            Hint = "Search by name, type, file or PathID",
-            SingleLine = true
+            Hint = "Search by name, type, file or PathID"
         };
+        _searchBox.SetSingleLine(true);
         _searchBox.TextChanged += (_, args) => ApplyObjectFilters(args.Text?.ToString() ?? string.Empty);
 
         _typeFilter = new Spinner(this)
