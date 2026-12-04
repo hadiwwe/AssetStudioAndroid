@@ -217,6 +217,25 @@ public sealed class AndroidAssetSession : IDisposable
                 : assetObject.Name
         };
 
+    public IReadOnlyList<AndroidAssetExternalReferenceSummary> GetExternalReferenceSummaries()
+    {
+        ThrowIfDisposed();
+        var loadedNames = Manager.assetsFileList
+            .Select(file => file.fileName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return Manager.assetsFileList
+            .SelectMany(file => file.m_Externals.Select(reference =>
+                new AndroidAssetExternalReferenceSummary(
+                    file.fileName,
+                    reference.guid.ToString(),
+                    reference.type,
+                    reference.pathName,
+                    reference.fileName,
+                    loadedNames.Contains(reference.fileName))))
+            .ToArray();
+    }
+
     public IReadOnlyList<AndroidAssetObjectSummary> GetObjectSummaries()
     {
         ThrowIfDisposed();
@@ -584,3 +603,11 @@ public sealed record AndroidAssetObjectSummary(
     public string DisplayLabel =>
         $"{Name}  [{TypeName}]  •  {ByteSize:N0} B  •  PathID {PathId}";
 }
+
+public sealed record AndroidAssetExternalReferenceSummary(
+    string SourceFile,
+    string Guid,
+    int Type,
+    string PathName,
+    string FileName,
+    bool IsLoaded);
