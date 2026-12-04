@@ -840,11 +840,14 @@ private fun AssetStudioApp() {
                                                                     var bytes = resolved.bytes
                                                                     if (resolvedClassId == 28 && format == "Unity raw/compressed data") {
                                                                         if (AstcTextureExporter.isAstcTexture(resolved.fields)) {
-                                                                            bytes = AstcTextureExporter.createFromUnityTexture(resolved.fields, bytes)
-                                                                                ?: error("ASTC payload is truncated or its dimensions are invalid")
-                                                                            format = AstcTextureExporter.formatLabel(
-                                                                                resolved.fields["m_TextureFormat"]?.toString()?.toIntOrNull() ?: -1
-                                                                            ) ?: "ASTC"
+                                                                            bytes = AstcNativeDecoder.decodeToPng(resolved.fields, bytes)
+                                                                                ?: error(
+                                                                                    if (AstcNativeDecoder.isAvailable())
+                                                                                        "ASTC decoding failed: unsupported or truncated texture data"
+                                                                                    else
+                                                                                        "ASTC native decoder is not available in this app build"
+                                                                                )
+                                                                            format = "PNG"
                                                                         } else {
                                                                             UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
                                                                                 bytes = png
