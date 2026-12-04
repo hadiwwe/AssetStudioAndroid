@@ -28,6 +28,8 @@ class SerializedFileReaderTest {
         metadata.writeIntLe(0) // relative data offset
         metadata.writeIntLe(3) // object byte size
         metadata.writeIntLe(0) // type index
+        metadata.writeIntLe(0) // script type count
+        metadata.writeIntLe(0) // external reference count
 
         val dataOffset = 20 + metadata.size()
         val payload = byteArrayOf(10, 20, 30)
