@@ -38,6 +38,7 @@ private data class PendingSerializedExport(
 )
 private data class PendingArchiveExport(val uri: Uri?, val sourceBytes: ByteArray?, val entryName: String)
 private data class PendingRawExport(val uri: Uri?, val sourceBytes: ByteArray?, val fileName: String)
+private data class PendingMediaExport(val fileName: String, val bytes: ByteArray, val format: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +58,7 @@ private fun AssetStudioApp() {
     var textAssetPreview by remember { mutableStateOf<TextAssetPreview?>(null) }
     var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }
     var selectedAssetDetails by remember { mutableStateOf<UnityAssetDetails?>(null) }
+    var pendingMediaExport by remember { mutableStateOf<PendingMediaExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -244,6 +246,29 @@ private fun AssetStudioApp() {
         }
     }
 
+    val mediaExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { target ->
+        val media = pendingMediaExport
+        if (target != null && media != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(target)?.use { it.write(media.bytes) }
+                            ?: error("Cannot open destination")
+                        media.bytes.size
+                    }
+                }
+                busy = false
+                status = result.fold(
+                    { "دادهٔ رسانه با فرمت ${media.format} استخراج شد؛ $it بایت." },
+                    { "خطا در ذخیرهٔ رسانه: ${it.message ?: "unknown"}" }
+                )
+                pendingMediaExport = null
+            }
+        }
+    }
     val archiveExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { target ->
@@ -527,6 +552,43 @@ private fun AssetStudioApp() {
                                         trailingContent = {
                                             Row {
                                                 val typeInfo = h.types.getOrNull(obj.typeId)
+                                                val resolvedClassId = obj.classId ?: typeInfo?.classId
+                                                if (resolvedClassId == 28 || resolvedClassId == 83) {
+                                                    TextButton(enabled = !busy && typeInfo?.typeTree?.isNotEmpty() == true, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    source.use {
+                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { (format, bytes) ->
+                                                                    val extension = when (format) {
+                                                                        "PNG" -> "png"; "JPEG" -> "jpg"; "WebP" -> "webp"
+                                                                        "Ogg" -> "ogg"; "WAV" -> "wav"; "MP3" -> "mp3"; "FLAC" -> "flac"
+                                                                        "DDS" -> "dds"; else -> "bin"
+                                                                    }
+                                                                    pendingMediaExport = PendingMediaExport(
+                                                                        "asset_${obj.pathId}_${if (resolvedClassId == 83) "audio" else "texture"}.$extension",
+                                                                        bytes, format
+                                                                    )
+                                                                    status = "دادهٔ رسانه آمادهٔ ذخیره است؛ فرمت: $format"
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "استخراج دادهٔ رسانه ناموفق بود: ${it.message ?: "unknown"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("DATA") }
+                                                }
                                                 if (obj.classId == 49 && typeInfo?.typeTree?.isNotEmpty() == true) {
                                                     TextButton(enabled = !busy, onClick = {
                                                         val sourceBytes = nestedBytes
