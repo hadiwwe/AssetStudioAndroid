@@ -503,7 +503,7 @@ private fun AssetStudioApp() {
                                                                     } ?: context.contentResolver.openInputStream(sourceUri!!)
                                                                         ?: error("Cannot open SerializedFile")
                                                                     source.use {
-                                                                        SerializedObjectDecoder.decodeTextAsset(it, h, obj, typeInfo)
+                                                                        SerializedObjectDecoder.decodeTextAsset(it, h, obj, typeInfo!!)
                                                                     } ?: error("TextAsset preview is unavailable")
                                                                 }
                                                             }
