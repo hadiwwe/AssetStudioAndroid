@@ -73,6 +73,31 @@ class SerializedObjectDecoderTest {
         assertEquals("PNG", format)
         assertEquals(image.toList(), extracted.toList())
     }
+    @Test
+    fun extractsTexturePayloadFromByteArrayTypeTree() {
+        val image = byteArrayOf(1, 2, 3, 4, 5)
+        val payload = ByteArrayOutputStream()
+        payload.writeIntLe(image.size)
+        payload.write(image)
+        val fileBytes = ByteArray(20) + payload.toByteArray()
+        val header = SerializedFileHeader(
+            metadataSize = 1, fileSize = fileBytes.size.toLong(), formatVersion = 19,
+            dataOffset = 20, endian = "Little endian", unityVersion = "2021.3.0f1",
+            targetPlatform = 13, typeTreeEnabled = true, headerSize = 20, metadataParsed = true
+        )
+        val tree = listOf(
+            SerializedTypeTreeNode(0, "Texture2D", "Base", -1, 0, 0),
+            SerializedTypeTreeNode(1, "Array", "m_ImageData", -1, 0, 0),
+            SerializedTypeTreeNode(2, "int", "size", 4, 0, 0),
+            SerializedTypeTreeNode(2, "UInt8", "data", 1, 1, 0)
+        )
+        val type = SerializedTypeInfo(28, -1, "", tree)
+        val obj = SerializedObjectInfo(101L, 0L, payload.size().toLong(), 0, 28)
+        val (_, extracted) = SerializedObjectDecoder.extractMediaPayload(
+            ByteArrayInputStream(fileBytes), header, obj, type
+        )
+        assertEquals(image.toList(), extracted.toList())
+    }
     private fun ByteArrayOutputStream.writeIntLe(value: Int) {
         repeat(4) { write((value ushr (it * 8)) and 0xff) }
     }
