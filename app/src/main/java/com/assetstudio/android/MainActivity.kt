@@ -54,6 +54,7 @@ private fun AssetStudioApp() {
     var nestedInspection by remember { mutableStateOf<UnityInspection?>(null) }
     var nestedName by remember { mutableStateOf<String?>(null) }
     var nestedBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var textAssetPreview by remember { mutableStateOf<TextAssetPreview?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -487,15 +488,43 @@ private fun AssetStudioApp() {
                                             Text("Path ID: ${obj.pathId} • ${obj.byteSize} bytes • Offset: ${obj.byteStart}")
                                         },
                                         trailingContent = {
-                                            TextButton(
-                                                enabled = !busy && obj.byteSize <= 512L * 1024 * 1024,
-                                                onClick = {
-                                                    pendingSerialized = PendingSerializedExport(
-                                                        if (nestedBytes == null) current!!.uri else null, nestedBytes, h, obj
-                                                    )
-                                                    serializedExporter.launch("object_${obj.pathId}_${obj.classId ?: obj.typeId}.bin")
+                                            Row {
+                                                val typeInfo = h.types.getOrNull(obj.typeId)
+                                                if (obj.classId == 49 && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let {
+                                                                        java.io.ByteArrayInputStream(it)
+                                                                    } ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    source.use {
+                                                                        SerializedObjectDecoder.decodeTextAsset(it, h, obj, typeInfo)
+                                                                    } ?: error("TextAsset preview is unavailable")
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { textAssetPreview = it; status = "پیش‌نمایش TextAsset آماده شد." },
+                                                                { status = "خطا در پیش‌نمایش: ${it.message ?: "unknown"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("VIEW") }
                                                 }
-                                            ) { Text("EXPORT") }
+                                                TextButton(
+                                                    enabled = !busy && obj.byteSize <= 512L * 1024 * 1024,
+                                                    onClick = {
+                                                        pendingSerialized = PendingSerializedExport(
+                                                            if (nestedBytes == null) current!!.uri else null, nestedBytes, h, obj
+                                                        )
+                                                        serializedExporter.launch("object_${obj.pathId}_${obj.classId ?: obj.typeId}.bin")
+                                                    }
+                                                ) { Text("EXPORT") }
+                                            }
                                         }
                                     )
                                     HorizontalDivider()
@@ -518,6 +547,16 @@ private fun AssetStudioApp() {
                         ) { Text("استخراج فایل اصلی") }
                     }
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
+                }
+                textAssetPreview?.let { preview ->
+                    AlertDialog(
+                        onDismissRequest = { textAssetPreview = null },
+                        title = { Text(preview.name) },
+                        text = { Text(preview.text.take(8000)) },
+                        confirmButton = {
+                            TextButton(onClick = { textAssetPreview = null }) { Text("بستن") }
+                        }
+                    )
                 }
             }
         }
