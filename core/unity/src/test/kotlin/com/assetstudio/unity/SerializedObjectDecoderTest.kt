@@ -45,6 +45,34 @@ class SerializedObjectDecoderTest {
         assertEquals("Hello", preview?.text)
     }
 
+    @Test
+    fun extractsEncodedTexturePayloadFromTypeTreeTypelessData() {
+        val image = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+        val payload = ByteArrayOutputStream()
+        payload.writeIntLe(4)
+        payload.write("Demo".toByteArray(Charsets.UTF_8))
+        while (payload.size() % 4 != 0) payload.write(0)
+        payload.writeIntLe(image.size)
+        payload.write(image)
+        val fileBytes = ByteArray(20) + payload.toByteArray()
+        val header = SerializedFileHeader(
+            metadataSize = 1, fileSize = fileBytes.size.toLong(), formatVersion = 19,
+            dataOffset = 20, endian = "Little endian", unityVersion = "2021.3.0f1",
+            targetPlatform = 13, typeTreeEnabled = true, headerSize = 20, metadataParsed = true
+        )
+        val tree = listOf(
+            SerializedTypeTreeNode(0, "Texture2D", "Base", -1, 0, 0),
+            SerializedTypeTreeNode(1, "string", "m_Name", -1, 0, 0x4000),
+            SerializedTypeTreeNode(1, "TypelessData", "m_ImageData", -1, 1, 0x4000)
+        )
+        val type = SerializedTypeInfo(28, -1, "", tree)
+        val obj = SerializedObjectInfo(100L, 0L, payload.size().toLong(), 0, 28)
+        val (format, extracted) = SerializedObjectDecoder.extractMediaPayload(
+            ByteArrayInputStream(fileBytes), header, obj, type
+        )
+        assertEquals("PNG", format)
+        assertEquals(image.toList(), extracted.toList())
+    }
     private fun ByteArrayOutputStream.writeIntLe(value: Int) {
         repeat(4) { write((value ushr (it * 8)) and 0xff) }
     }
