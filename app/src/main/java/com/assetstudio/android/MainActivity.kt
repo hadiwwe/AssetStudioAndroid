@@ -119,7 +119,8 @@ private fun AssetStudioApp() {
                                     val name = cursor.getString(nameCol) ?: "file"
                                     if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
                                         pending.add(id)
-                                    } else if (isSupportedCandidate(name)) {
+                                    } else {
+                                        // Include every regular file, not only known Unity extensions.
                                         found.add(DocumentsContract.buildDocumentUriUsingTree(tree, id))
                                     }
                                 }
