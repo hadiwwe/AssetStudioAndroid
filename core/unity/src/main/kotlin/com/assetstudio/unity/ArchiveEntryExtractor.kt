@@ -7,15 +7,24 @@ import java.util.zip.ZipInputStream
 /** Streams a single named entry from APK/ZIP/OBB without extracting the archive to storage. */
 object ArchiveEntryExtractor {
     private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
+    private const val MAX_IN_MEMORY_ENTRY_BYTES = 128L * 1024 * 1024
     private const val MAX_ENTRIES = 100_000
 
     fun readEntry(input: InputStream, entryName: String): ByteArray {
         val output = java.io.ByteArrayOutputStream()
-        copyEntry(input, entryName, output)
+        copyEntryInternal(input, entryName, output, MAX_IN_MEMORY_ENTRY_BYTES)
         return output.toByteArray()
     }
 
-    fun copyEntry(input: InputStream, entryName: String, output: OutputStream): Long {
+    fun copyEntry(input: InputStream, entryName: String, output: OutputStream): Long =
+        copyEntryInternal(input, entryName, output, MAX_ENTRY_BYTES)
+
+    private fun copyEntryInternal(
+        input: InputStream,
+        entryName: String,
+        output: OutputStream,
+        maxBytes: Long
+    ): Long {
         require(entryName.isNotBlank()) { "Archive entry name is empty" }
         ZipInputStream(input.buffered()).use { zip ->
             var scanned = 0
@@ -31,7 +40,7 @@ object ArchiveEntryExtractor {
                         if (count < 0) break
                         if (count == 0) continue
                         total += count
-                        require(total <= MAX_ENTRY_BYTES) { "Archive entry exceeds export size limit" }
+                        require(total <= maxBytes) { "Archive entry exceeds export size limit" }
                         output.write(buffer, 0, count)
                     }
                     output.flush()
