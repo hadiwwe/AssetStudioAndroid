@@ -58,6 +58,7 @@ private fun AssetStudioApp() {
     var textAssetPreview by remember { mutableStateOf<TextAssetPreview?>(null) }
     var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }
     var selectedAssetDetails by remember { mutableStateOf<UnityAssetDetails?>(null) }
+    var objectFieldsPreview by remember { mutableStateOf<SerializedObjectFieldsPreview?>(null) }
     var pendingMediaExport by remember { mutableStateOf<PendingMediaExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
@@ -553,6 +554,28 @@ private fun AssetStudioApp() {
                                             Row {
                                                 val typeInfo = h.types.getOrNull(obj.typeId)
                                                 val resolvedClassId = obj.classId ?: typeInfo?.classId
+                                                if (resolvedClassId in setOf(28, 213, 83, 43, 21, 48, 114) && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    source.use { SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!) }
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { objectFieldsPreview = it; status = "خواندن مقادیر Object انجام شد." },
+                                                                { status = "خواندن مقادیر ممکن نشد: ${it.message ?: "unknown"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("VALUES") }
+                                                }
                                                 if (resolvedClassId == 28 || resolvedClassId == 83) {
                                                     TextButton(enabled = !busy && typeInfo?.typeTree?.isNotEmpty() == true, onClick = {
                                                         val sourceBytes = nestedBytes
@@ -647,6 +670,20 @@ private fun AssetStudioApp() {
                         ) { Text("استخراج فایل اصلی") }
                     }
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
+                }
+                objectFieldsPreview?.let { preview ->
+                    AlertDialog(
+                        onDismissRequest = { objectFieldsPreview = null },
+                        title = { Text("${preview.className} • مقادیر Object") },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp)) {
+                                Text("اندازه داده: ${preview.byteSize} بایت")
+                                Spacer(Modifier.height(8.dp))
+                                Text(preview.fields.toString().take(12000))
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { objectFieldsPreview = null }) { Text("بستن") } }
+                    )
                 }
                 selectedAssetDetails?.let { details ->
                     AlertDialog(
