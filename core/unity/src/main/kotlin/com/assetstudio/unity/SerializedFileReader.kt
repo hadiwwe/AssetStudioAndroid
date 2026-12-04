@@ -5,9 +5,10 @@ import java.io.InputStream
 
 data class SerializedTypeInfo(
     val classId: Int,
-    val scriptTypeIndex: Int?,
+    val scriptTypeIndex: Int,
     val typeHash: String,
-    val typeTree: List<SerializedTypeTreeNode>
+    val typeTree: List<SerializedTypeTreeNode>,
+    val isStripped: Boolean = false
 )
 
 data class SerializedTypeTreeNode(
@@ -21,11 +22,13 @@ data class SerializedTypeTreeNode(
 
 data class SerializedObjectInfo(
     val pathId: Long,
+    /** Offset relative to the SerializedFile data section. */
     val byteStart: Long,
     val byteSize: Long,
+    /** Zero-based index into SerializedFileHeader.types. */
     val typeId: Int,
     val classId: Int?,
-    val scriptTypeIndex: Int?
+    val scriptTypeIndex: Int? = null
 )
 
 data class SerializedFileHeader(
@@ -47,11 +50,13 @@ data class SerializedFileHeader(
 }
 
 /**
- * Parses the SerializedFile header and the modern (blob TypeTree) metadata/object table.
- * Only the header + metadata region is read; the potentially very large object data section
- * is never copied into memory by this reader.
+ * Reads the SerializedFile header and object table for format versions 19-22.
+ * The parser deliberately stops after the object table: object payload bytes are not
+ * loaded until the user exports an individual object.
  */
 object SerializedFileReader {
+    private const val MIN_METADATA_VERSION = 19L
+    private const val MAX_METADATA_VERSION = 22L
     private const val MAX_METADATA_BYTES = 64 * 1024 * 1024
     private const val MAX_TYPES = 20_000
     private const val MAX_OBJECTS = 500_000
@@ -60,37 +65,63 @@ object SerializedFileReader {
     fun read(input: InputStream): SerializedFileHeader {
         val prefix = readAtMost(input, 48)
         require(prefix.size >= 16) { "SerializedFile is too small" }
-        val head = MetaCursor(prefix, littleEndian = false)
-        val legacyMetadataSize = head.u32()
-        val legacyFileSize = head.u32()
-        val version = head.u32()
-        val legacyDataOffset = head.u32()
+
+        // The format version is always stored at byte offset 8 in the legacy prefix.
+        val headerCursor = MetaCursor(prefix, littleEndian = false)
+        headerCursor.skip(8)
+        val version = headerCursor.u32()
         require(version in 5L..100L) { "Unsupported SerializedFile version: $version" }
 
-        var metadataSize = legacyMetadataSize
-        var fileSize = legacyFileSize
-        var dataOffset = legacyDataOffset
-        var headerSize = 16
-        var endian = "Big endian"
-        if (version >= 9) {
-            require(prefix.size >= 20) { "Truncated SerializedFile endian header" }
-            endian = if ((prefix[16].toInt() and 0xff) == 0) "Little endian" else "Big endian"
+        if (version < 9) {
+            val legacy = MetaCursor(prefix, littleEndian = false)
+            val metadataSize = legacy.u32()
+            val fileSize = legacy.u32()
+            legacy.u32()
+            val dataOffset = legacy.u32()
+            return SerializedFileHeader(
+                metadataSize, fileSize, version, dataOffset, "Unknown", null, null, null,
+                16, warning = "SerializedFile versions before 9 store metadata at the end of the file."
+            )
+        }
+
+        val headerSize: Int
+        val endianMarker: Int
+        val metadataSize: Long
+        val fileSize: Long
+        val dataOffset: Long
+
+        if (version >= 22) {
+            require(prefix.size >= 48) { "Truncated SerializedFile v22 header" }
+            val modern = MetaCursor(prefix, littleEndian = false, start = 16)
+            metadataSize = modern.i64()
+            fileSize = modern.i64()
+            dataOffset = modern.i64()
+            endianMarker = prefix[40].toInt() and 0xff
+            headerSize = 48
+        } else {
+            require(prefix.size >= 20) { "Truncated SerializedFile legacy header" }
+            val legacy = MetaCursor(prefix, littleEndian = false)
+            metadataSize = legacy.u32()
+            fileSize = legacy.u32()
+            legacy.u32() // version, already read
+            dataOffset = legacy.u32()
+            endianMarker = prefix[16].toInt() and 0xff
             headerSize = 20
         }
-        if (version >= 22) {
-            require(prefix.size >= 48) { "Truncated SerializedFile v22 extended header" }
-            val extended = MetaCursor(prefix, littleEndian = false, start = 20)
-            metadataSize = extended.u32()
-            fileSize = extended.i64()
-            dataOffset = extended.i64()
-            extended.i64() // reserved/unknown
-            headerSize = 48
+
+        require(endianMarker == 0 || endianMarker == 1) { "Invalid SerializedFile endian marker" }
+        val endian = if (endianMarker == 0) "Little endian" else "Big endian"
+        if (version !in MIN_METADATA_VERSION..MAX_METADATA_VERSION) {
+            return SerializedFileHeader(
+                metadataSize, fileSize, version, dataOffset, endian, null, null, null,
+                headerSize, warning = "Object-table parsing currently supports SerializedFile versions 19 through 22."
+            )
         }
 
         require(metadataSize in 1..MAX_METADATA_BYTES.toLong()) {
             "SerializedFile metadata size is outside the supported limit: $metadataSize"
         }
-        require(fileSize >= headerSize && dataOffset in headerSize.toLong()..fileSize) {
+        require(fileSize >= headerSize.toLong() && dataOffset in headerSize.toLong()..fileSize) {
             "Invalid SerializedFile size or data offset"
         }
         require(headerSize.toLong() + metadataSize <= fileSize) {
@@ -102,67 +133,63 @@ object SerializedFileReader {
             else prefix + readAtMost(input, needed - prefix.size)
         require(bytes.size >= needed) { "Truncated SerializedFile metadata" }
 
-        val cursor = MetaCursor(bytes, littleEndian = endian == "Little endian", start = headerSize, limit = needed)
+        val cursor = MetaCursor(bytes, littleEndian = endianMarker == 0, start = headerSize, limit = needed)
         var unityVersion: String? = null
         var platform: Int? = null
         var typeTreeEnabled: Boolean? = null
+
         return try {
-            if (version >= 7) unityVersion = cursor.cString(256)
-            if (version >= 8) platform = cursor.i32()
-            if (version >= 13) typeTreeEnabled = cursor.u8() != 0
+            unityVersion = cursor.cString(64)
+            require(unityVersion.isNotBlank()) { "SerializedFile Unity version is empty" }
+            platform = cursor.i32()
+            typeTreeEnabled = cursor.u8() != 0
 
             val typeCount = cursor.i32()
             require(typeCount in 0..MAX_TYPES) { "Invalid SerializedFile type count: $typeCount" }
             val types = ArrayList<SerializedTypeInfo>(typeCount)
             repeat(typeCount) {
                 val classId = cursor.i32()
-                if (version >= 16) cursor.u8() // stripped
-                val scriptTypeIndex = if (version >= 17) cursor.i16() else null
-                if (version in 13L..15L && classId == 114) cursor.skip(16) // script ID
-                val hash = if (version >= 13) cursor.bytes(16).toHex() else ""
-                val nodes = if (typeTreeEnabled == true) {
-                    require(version >= 12) { "Legacy recursive TypeTree is not supported yet" }
-                    readBlobTypeTree(cursor, version)
-                } else emptyList()
+                val stripped = cursor.u8() != 0
+                val scriptTypeIndex = cursor.i16()
+                if (classId == -1 || classId == 114 || scriptTypeIndex >= 0) {
+                    cursor.skip(16) // script ID hash
+                }
+                val typeHash = cursor.bytes(16).toHex()
+                val nodes = if (typeTreeEnabled == true) readBlobTypeTree(cursor) else emptyList()
+
                 if (version >= 21) {
                     val dependencyCount = cursor.i32()
                     require(dependencyCount in 0..MAX_TYPES) { "Invalid type dependency count" }
                     cursor.skip(dependencyCount * 4)
                 }
-                types += SerializedTypeInfo(classId, scriptTypeIndex, hash, nodes)
+                types += SerializedTypeInfo(classId, scriptTypeIndex, typeHash, nodes, stripped)
             }
-
-            // In versions >= 7 this field controls 64-bit path IDs in older files.
-            if (version in 7L..13L) cursor.i32()
-            if (version >= 14) cursor.align(4)
 
             val objectCount = cursor.i32()
             require(objectCount in 0..MAX_OBJECTS) { "Invalid SerializedFile object count: $objectCount" }
             val objects = ArrayList<SerializedObjectInfo>(objectCount)
             repeat(objectCount) {
-                if (version >= 14) cursor.align(4)
-                val pathId = if (version >= 14) cursor.i64() else cursor.i32().toLong()
+                cursor.align(4)
+                val pathId = cursor.i64()
                 val byteStart = if (version >= 22) cursor.i64() else cursor.u32()
                 val byteSize = cursor.u32()
                 val typeId = cursor.i32()
-                val classId = if (version < 16) cursor.u16() else types.getOrNull(typeId)?.classId
-                if (version < 11) cursor.u16() // isDestroyed in legacy files
-                val scriptIndex = if (version in 11L..16L) cursor.i16() else null
-                if (version >= 15) cursor.u8() // isStripped
                 require(byteStart >= 0 && byteSize >= 0 && byteStart <= fileSize) {
                     "Invalid object data range for path ID $pathId"
                 }
-                require(byteSize <= fileSize - byteStart) {
+                require(byteSize <= fileSize - dataOffset - byteStart) {
                     "Object data exceeds file bounds for path ID $pathId"
                 }
-                objects += SerializedObjectInfo(pathId, byteStart, byteSize, typeId, classId, scriptIndex)
+                objects += SerializedObjectInfo(
+                    pathId, byteStart, byteSize, typeId, types.getOrNull(typeId)?.classId
+                )
             }
 
             SerializedFileHeader(
                 metadataSize, fileSize, version, dataOffset, endian, unityVersion, platform,
                 typeTreeEnabled, headerSize, types, objects, true, null
             )
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             SerializedFileHeader(
                 metadataSize, fileSize, version, dataOffset, endian, unityVersion, platform,
                 typeTreeEnabled, headerSize, emptyList(), emptyList(), false,
@@ -171,7 +198,7 @@ object SerializedFileReader {
         }
     }
 
-    private fun readBlobTypeTree(cursor: MetaCursor, formatVersion: Long): List<SerializedTypeTreeNode> {
+    private fun readBlobTypeTree(cursor: MetaCursor): List<SerializedTypeTreeNode> {
         val count = cursor.i32()
         val stringSize = cursor.i32()
         require(count in 0..MAX_TREE_NODES && stringSize in 0..MAX_METADATA_BYTES) {
@@ -191,7 +218,7 @@ object SerializedFileReader {
             val byteSize = cursor.i32()
             val index = cursor.i32()
             val meta = cursor.i32()
-            if (formatVersion >= 19) cursor.i64() // reference type hash
+            cursor.i64() // reference type hash; 8 bytes in format versions 19-22
             raw += RawNode(level, typeOffset, nameOffset, byteSize, index, meta)
         }
         val strings = cursor.bytes(stringSize)
@@ -295,7 +322,9 @@ object SerializedFileReader {
         start: Int = 0,
         private val limit: Int = data.size
     ) {
-        private var position = start
+        var position: Int = start
+            private set
+
         private fun requireBytes(count: Int) {
             require(count >= 0 && position.toLong() + count <= limit.toLong()) {
                 "Unexpected end of SerializedFile metadata at offset $position"
