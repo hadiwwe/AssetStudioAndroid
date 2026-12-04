@@ -1,7 +1,5 @@
 package com.assetstudio.unity
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.zip.ZipInputStream
 
@@ -15,8 +13,8 @@ data class ZipInspection(
 
 object ZipInspector {
     private const val MAX_ENTRIES = 100_000
-    private const val MAX_ENTRY_BYTES = 128 * 1024 * 1024
-    private const val MAX_TOTAL_BYTES = 512 * 1024 * 1024
+    private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
 
     fun inspect(input: InputStream): ZipInspection {
         val names = ArrayList<String>()
@@ -25,6 +23,7 @@ object ZipInspector {
         val bundles = ArrayList<String>()
         var count = 0
         var total = 0L
+
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
@@ -34,49 +33,72 @@ object ZipInspector {
                     val name = entry.name
                     names += name
                     val lower = name.lowercase()
-                    if (lower.contains("unity") || lower.endsWith(".assets") || lower.endsWith(".resource") ||
-                        lower.endsWith(".bundle") || lower.endsWith(".ab")) unity += name
+                    val isUnityCandidate = lower.contains("unity") ||
+                        lower.endsWith(".assets") || lower.endsWith(".resource") ||
+                        lower.endsWith(".bundle") || lower.endsWith(".ab")
+                    if (isUnityCandidate) unity += name
 
-                    val shouldInspect = lower.endsWith(".assets") || lower.endsWith(".asset") ||
-                        lower.endsWith(".bundle") || lower.endsWith(".ab") || lower.endsWith(".assetbundle")
-                    if (shouldInspect) {
-                        val out = ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var entryBytes = 0
-                        while (true) {
-                            val n = zip.read(buffer)
-                            if (n < 0) break
-                            entryBytes += n
-                            total += n
-                            require(entryBytes <= MAX_ENTRY_BYTES && total <= MAX_TOTAL_BYTES) {
-                                "ZIP expanded data exceeds safety limit"
-                            }
-                            out.write(buffer, 0, n)
+                    val counted = CountingInputStream(zip)
+                    if (lower.endsWith(".bundle") || lower.endsWith(".ab") ||
+                        lower.endsWith(".assetbundle")) {
+                        val signature = readAtMost(counted, 7)
+                        if (signature.size == 7 &&
+                            signature.toString(Charsets.US_ASCII) == "UnityFS") {
+                            bundles += name
                         }
-                        val bytes = out.toByteArray()
-                        when {
-                            bytes.size >= 7 && bytes.copyOfRange(0, 7).toString(Charsets.US_ASCII) == "UnityFS" ->
-                                bundles += name
-                            bytes.size >= 16 && looksLikeSerializedFile(bytes) -> serialized += name
-                        }
-                    } else {
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val n = zip.read(buffer)
-                            if (n < 0) break
-                            total += n
-                            require(total <= MAX_TOTAL_BYTES) { "ZIP expanded data exceeds safety limit" }
-                        }
+                    } else if (lower.endsWith(".assets") || lower.endsWith(".asset")) {
+                        val parsed = runCatching {
+                            SerializedFileReader.read(counted).metadataParsed
+                        }.getOrDefault(false)
+                        if (parsed) serialized += name
                     }
+
+                    drain(counted)
+                    require(counted.bytesRead <= MAX_ENTRY_BYTES) {
+                        "ZIP entry exceeds expanded scan limit: $name"
+                    }
+                    total += counted.bytesRead
+                    require(total <= MAX_TOTAL_BYTES) { "ZIP expanded data exceeds scan limit" }
                 }
                 zip.closeEntry()
             }
         }
-        return ZipInspection(names.take(5000), count, unity.distinct().take(2000),
-            serialized.distinct().take(2000), bundles.distinct().take(2000))
+        return ZipInspection(
+            names.take(5000), count, unity.distinct().take(2000),
+            serialized.distinct().take(2000), bundles.distinct().take(2000)
+        )
     }
 
-    private fun looksLikeSerializedFile(bytes: ByteArray): Boolean {
-        return runCatching { SerializedFileReader.read(ByteArrayInputStream(bytes)).metadataParsed }.getOrDefault(false)
+    private fun readAtMost(input: InputStream, maximum: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(maximum)
+        val buffer = ByteArray(maximum)
+        while (out.size() < maximum) {
+            val read = input.read(buffer, 0, maximum - out.size())
+            if (read < 0) break
+            if (read > 0) out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun drain(input: InputStream) {
+        val buffer = ByteArray(64 * 1024)
+        while (input.read(buffer) >= 0) Unit
+    }
+
+    private class CountingInputStream(private val source: InputStream) : InputStream() {
+        var bytesRead: Long = 0
+            private set
+
+        override fun read(): Int {
+            val value = source.read()
+            if (value >= 0) bytesRead++
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = source.read(buffer, offset, length)
+            if (count > 0) bytesRead += count
+            return count
+        }
     }
 }
