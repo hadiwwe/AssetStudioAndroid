@@ -467,6 +467,11 @@ public sealed class AndroidAssetSession : IDisposable
             throw new NotSupportedException("This Mesh has no decoded vertex data.");
         }
 
+        if (mesh.m_Vertices.Length % mesh.m_VertexCount != 0)
+        {
+            throw new InvalidDataException("Mesh vertex buffer length is inconsistent with its vertex count.");
+        }
+
         var vertexStride = mesh.m_Vertices.Length / mesh.m_VertexCount;
         if (vertexStride < 3)
         {
@@ -474,9 +479,11 @@ public sealed class AndroidAssetSession : IDisposable
         }
 
         var hasUv = mesh.m_UV0 is { Length: > 0 } &&
+            mesh.m_UV0.Length % mesh.m_VertexCount == 0 &&
             mesh.m_UV0.Length / mesh.m_VertexCount >= 2;
         var uvStride = hasUv ? mesh.m_UV0.Length / mesh.m_VertexCount : 0;
         var hasNormals = mesh.m_Normals is { Length: > 0 } &&
+            mesh.m_Normals.Length % mesh.m_VertexCount == 0 &&
             mesh.m_Normals.Length / mesh.m_VertexCount >= 3;
         var normalStride = hasNormals ? mesh.m_Normals.Length / mesh.m_VertexCount : 0;
 
@@ -522,23 +529,32 @@ public sealed class AndroidAssetSession : IDisposable
             throw new NotSupportedException("This Mesh has no decoded triangle indices.");
         }
 
+        var validFaceCount = 0;
         for (var i = 0; i + 2 < indices.Count; i += 3)
         {
-            var a = indices[i] + 1;
-            var b = indices[i + 1] + 1;
-            var c = indices[i + 2] + 1;
-            if (a > mesh.m_VertexCount || b > mesh.m_VertexCount || c > mesh.m_VertexCount)
+            var a = (ulong)indices[i] + 1;
+            var b = (ulong)indices[i + 1] + 1;
+            var c = (ulong)indices[i + 2] + 1;
+            if (a > (ulong)mesh.m_VertexCount ||
+                b > (ulong)mesh.m_VertexCount ||
+                c > (ulong)mesh.m_VertexCount)
             {
                 continue;
             }
 
             builder.Append("f ");
-            AppendObjIndex(builder, a, hasUv, hasNormals);
+            AppendObjIndex(builder, (uint)a, hasUv, hasNormals);
             builder.Append(' ');
-            AppendObjIndex(builder, b, hasUv, hasNormals);
+            AppendObjIndex(builder, (uint)b, hasUv, hasNormals);
             builder.Append(' ');
-            AppendObjIndex(builder, c, hasUv, hasNormals);
+            AppendObjIndex(builder, (uint)c, hasUv, hasNormals);
             builder.AppendLine();
+            validFaceCount++;
+        }
+
+        if (validFaceCount == 0)
+        {
+            throw new InvalidDataException("Mesh contains no valid triangle faces for OBJ export.");
         }
 
         return builder.ToString();
