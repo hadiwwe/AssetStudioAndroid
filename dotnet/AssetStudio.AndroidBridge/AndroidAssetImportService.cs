@@ -268,6 +268,12 @@ public sealed class AndroidAssetSession : IDisposable
         destination.Write(payload, 0, payload.Length);
     }
 
+    public string GetObjectDetailsJson(string fileName, long pathId)
+    {
+        ThrowIfDisposed();
+        return GetStructuredObjectJson(FindObject(fileName, pathId));
+    }
+
     public byte[] GetTexturePreviewPng(string fileName, long pathId)
     {
         ThrowIfDisposed();
