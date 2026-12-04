@@ -12,6 +12,9 @@ Android-first Unity asset inspection project inspired by desktop AssetStudio.
 - Serialized type metadata, TypeTree nodes and Object table parsing.
 - Raw export of individual SerializedFile objects.
 - Initial TypeTree-driven TextAsset preview and TXT export.
+- Typed classification for Texture2D, Sprite, AudioClip, Mesh, Material, Shader and MonoBehaviour objects, with TypeTree field/schema inspection in the Android UI.
+- SerializedFile script-type table and External References table parsing, including GUID, type and referenced path display.
+- Basic detection of already-encoded PNG/JPEG/WebP, Ogg/WAV/MP3/FLAC and DDS payload signatures when available.
 - Original-file export for inputs that are not recognized by the current parsers.
 - Kotlin modules separated into app, domain, Unity parsing and export foundations.
 
@@ -21,8 +24,11 @@ This is an incremental Android implementation, not yet feature parity with deskt
 
 - SerializedFile metadata parsing currently supports versions 19-22. Older formats and versions newer than 22 are identified at header level but their object tables are not parsed yet.
 - Files built with stripped TypeTrees can show object records, but generic object decoding requires matching type information.
-- Texture2D, Sprite, AudioClip, Mesh, Material, Shader, AnimationClip and MonoBehaviour-specific decoders and previewers are not implemented yet.
-- External references, SerializeReference registries and full asset dependency resolution are not implemented yet.
+- Texture2D/Sprite GPU texture formats (DXT, ETC, ASTC and platform-specific formats) still need pixel decoders; current support classifies objects, shows TypeTree structure and exports their raw serialized object bytes.
+- AudioClip objects are classified and their TypeTree is inspectable, but Unity audio payload extraction/decompression and playback-ready conversion are not implemented yet.
+- Mesh objects are classified and their schema/raw bytes can be inspected/exported; vertex/index buffer decoding and OBJ/GLTF export are not implemented yet.
+- Material, Shader and MonoBehaviour currently expose TypeTree schema and raw object export; complete property/shader/script value decoding is still pending.
+- External References are parsed and displayed, but cross-file GUID/path resolution, PPtr traversal, dependency graph visualization and SerializeReference registries are not implemented yet.
 - Legacy UnityWeb/UnityRaw containers are not supported.
 - Large UnityFS bundles are currently read into bounded memory; a file-backed streaming implementation is still planned.
 
