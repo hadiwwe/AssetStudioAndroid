@@ -17,7 +17,7 @@ object UnityTextureDecoder {
         val format = fields.intField("m_TextureFormat") ?: return null
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blockBytes = when (format) {
-            10, 34, 45 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB base modes
+            10, 34, 45 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB
             12 -> 16     // DXT5 / BC3
             else -> return null
         }
@@ -32,7 +32,8 @@ object UnityTextureDecoder {
             for (bx in 0 until blocksX) {
                 val colorsOffset = offset + if (format == 12) 8 else 0
                 val colors = when (format) {
-                    34, 45 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
+                    34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
+                    45 -> runCatching { decodeEtc2Block(payload, offset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
                 val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
@@ -120,6 +121,149 @@ object UnityTextureDecoder {
             )
         }
     }
+
+    /**
+     * ETC2 RGB decoder. Mode selection follows the ETC2 overflow rules:
+     * red overflow = T, green overflow = H, blue overflow = planar.
+     * Non-overflow differential and individual modes reuse ETC1 decoding.
+     */
+    internal fun decodeEtc2Block(data: ByteArray, offset: Int): Array<IntArray> {
+        require(offset >= 0 && offset + 8 <= data.size) { "Truncated ETC2 block" }
+        val b0 = u8(data, offset)
+        val b1 = u8(data, offset + 1)
+        val b2 = u8(data, offset + 2)
+        val b3 = u8(data, offset + 3)
+        val high = u32be(data, offset)
+        val differential = ((high ushr 1) and 1L) != 0L
+        if (!differential) return decodeEtc1Block(data, offset)
+
+        val r = ((b0 ushr 3) and 31)
+        val dr = sign3(b0 and 7)
+        val g = ((b1 ushr 3) and 31)
+        val dg = sign3(b1 and 7)
+        val b = ((b2 ushr 3) and 31)
+        val db = sign3(b2 and 7)
+        return when {
+            r + dr !in 0..31 -> decodeEtc2T(data, offset)
+            g + dg !in 0..31 -> decodeEtc2H(data, offset)
+            b + db !in 0..31 -> decodeEtc2Planar(data, offset)
+            else -> decodeEtc1Block(data, offset)
+        }
+    }
+
+    private fun decodeEtc2T(data: ByteArray, offset: Int): Array<IntArray> {
+        val b0 = u8(data, offset)
+        val b1 = u8(data, offset + 1)
+        val b2 = u8(data, offset + 2)
+        val b3 = u8(data, offset + 3)
+        val c1 = intArrayOf(
+            (((b0 ushr 3) and 3) shl 2) or (b0 and 3),
+            b1 ushr 4,
+            b1 and 15
+        )
+        val c2 = intArrayOf(b2 ushr 4, b2 and 15, b3 ushr 4)
+        for (i in 0..2) { c1[i] = c1[i] * 17; c2[i] = c2[i] * 17 }
+        val distance = intArrayOf(3, 6, 11, 16, 23, 32, 41, 64)[(((b3 ushr 2) and 3) shl 1) or (b3 and 1)]
+        val palette = arrayOf(
+            c1,
+            IntArray(3) { (c2[it] + distance).coerceIn(0, 255) },
+            c2,
+            IntArray(3) { (c2[it] - distance).coerceIn(0, 255) }
+        )
+        return etc2IndexedPixels(data, offset, palette)
+    }
+
+    private fun decodeEtc2H(data: ByteArray, offset: Int): Array<IntArray> {
+        val b0 = u8(data, offset)
+        val b1 = u8(data, offset + 1)
+        val b2 = u8(data, offset + 2)
+        val b3 = u8(data, offset + 3)
+        val c1 = intArrayOf(
+            (b0 ushr 3) and 15,
+            (((b0 and 7) shl 1) or ((b1 ushr 4) and 1)),
+            (((b1 ushr 3) and 1) shl 3) or ((b1 and 3) shl 1) or (b2 ushr 7)
+        )
+        val c2 = intArrayOf(
+            (b2 ushr 3) and 15,
+            (((b2 and 7) shl 1) or (b3 ushr 7)),
+            (b3 ushr 3) and 15
+        )
+        for (i in 0..2) { c1[i] = c1[i] * 17; c2[i] = c2[i] * 17 }
+        val packed1 = (c1[0] shl 16) or (c1[1] shl 8) or c1[2]
+        val packed2 = (c2[0] shl 16) or (c2[1] shl 8) or c2[2]
+        val distanceIndex = (((b3 ushr 2) and 1) shl 2) or
+            ((b3 and 1) shl 1) or if (packed1 >= packed2) 1 else 0
+        val distance = intArrayOf(3, 6, 11, 16, 23, 32, 41, 64)[distanceIndex]
+        val palette = arrayOf(
+            IntArray(3) { (c1[it] + distance).coerceIn(0, 255) },
+            IntArray(3) { (c1[it] - distance).coerceIn(0, 255) },
+            IntArray(3) { (c2[it] + distance).coerceIn(0, 255) },
+            IntArray(3) { (c2[it] - distance).coerceIn(0, 255) }
+        )
+        return etc2IndexedPixels(data, offset, palette)
+    }
+
+    private fun decodeEtc2Planar(data: ByteArray, offset: Int): Array<IntArray> {
+        val b0 = u8(data, offset)
+        val b1 = u8(data, offset + 1)
+        val b2 = u8(data, offset + 2)
+        val b3 = u8(data, offset + 3)
+        val b4 = u8(data, offset + 4)
+        val b5 = u8(data, offset + 5)
+        val b6 = u8(data, offset + 6)
+        val b7 = u8(data, offset + 7)
+        val origin = intArrayOf(
+            expand6((b0 ushr 1) and 63),
+            expand7(((b0 and 1) shl 6) or ((b1 ushr 1) and 63)),
+            expand6(((b1 and 1) shl 5) or (((b2 ushr 3) and 3) shl 3) or
+                ((b2 and 3) shl 1) or (b3 ushr 7))
+        )
+        val horizontal = intArrayOf(
+            expand6((((b3 ushr 2) and 31) shl 1) or (b3 and 1)),
+            expand7((b4 ushr 1) and 127),
+            expand6(((b4 and 1) shl 5) or ((b5 ushr 3) and 31))
+        )
+        val vertical = intArrayOf(
+            expand6(((b5 and 7) shl 3) or (b6 ushr 5)),
+            expand7(((b6 and 31) shl 2) or (b7 ushr 6)),
+            expand6(b7 and 63)
+        )
+        return Array(16) { pixel ->
+            val x = pixel % 4
+            val y = pixel / 4
+            IntArray(4) { channel ->
+                if (channel == 3) 255
+                else ((x * (horizontal[channel] - origin[channel]) +
+                    y * (vertical[channel] - origin[channel]) +
+                    4 * origin[channel] + 2) shr 2).coerceIn(0, 255)
+            }
+        }
+    }
+
+    private fun etc2IndexedPixels(
+        data: ByteArray,
+        offset: Int,
+        palette: Array<IntArray>
+    ): Array<IntArray> {
+        val msb0 = u8(data, offset + 5)
+        val msb1 = u8(data, offset + 4)
+        val lsb0 = u8(data, offset + 7)
+        val lsb1 = u8(data, offset + 6)
+        return Array(16) { pixel ->
+            val x = pixel % 4
+            val y = pixel / 4
+            val bitIndex = x * 4 + y
+            val byteIndex = if (bitIndex < 8) 0 else 1
+            val bit = bitIndex and 7
+            val msb = ((if (byteIndex == 0) msb0 else msb1) ushr bit) and 1
+            val lsb = ((if (byteIndex == 0) lsb0 else lsb1) ushr bit) and 1
+            val color = palette[(msb shl 1) or lsb]
+            intArrayOf(color[0], color[1], color[2], 255)
+        }
+    }
+
+    private fun expand6(value: Int): Int = (value shl 2) or (value ushr 4)
+    private fun expand7(value: Int): Int = (value shl 1) or (value ushr 6)
 
     private fun sign3(value: Int): Int = if ((value and 4) != 0) value - 8 else value
     private fun expand5(value: Int): Int = (value shl 3) or (value ushr 2)
