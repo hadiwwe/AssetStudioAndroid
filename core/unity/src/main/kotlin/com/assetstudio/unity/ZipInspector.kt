@@ -77,6 +77,6 @@ object ZipInspector {
     }
 
     private fun looksLikeSerializedFile(bytes: ByteArray): Boolean {
-        return runCatching { SerializedFileReader.read(ByteArrayInputStream(bytes)); true }.getOrDefault(false)
+        return runCatching { SerializedFileReader.read(ByteArrayInputStream(bytes)).metadataParsed }.getOrDefault(false)
     }
 }
