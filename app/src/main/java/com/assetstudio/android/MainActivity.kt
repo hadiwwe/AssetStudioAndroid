@@ -74,14 +74,15 @@ private fun AssetStudioApp() {
         }
     }
 
-    fun openArchiveEntry(parent: FileResult, entryName: String) {
+    fun openArchiveEntry(parentUri: Uri?, parentBytes: ByteArray?, entryName: String) {
         if (busy) return
         busy = true
         status = "در حال بازکردن $entryName …"
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val source = context.contentResolver.openInputStream(parent.uri)
+                    val source = parentBytes?.let { java.io.ByteArrayInputStream(it) }
+                        ?: parentUri?.let { context.contentResolver.openInputStream(it) }
                         ?: error("Cannot open archive")
                     source.use { ArchiveEntryExtractor.readEntry(it, entryName) }
                 }
@@ -419,10 +420,16 @@ private fun AssetStudioApp() {
                             items(info.entries) { path ->
                                 ListItem(
                                     headlineContent = { Text(path, maxLines = 2) },
-                                    modifier = Modifier.clickable { current?.let { openArchiveEntry(it, path) } },
+                                    modifier = Modifier.clickable {
+                                        val bytes = nestedBytes
+                                        if (bytes == null) openArchiveEntry(current?.uri, null, path)
+                                        else openArchiveEntry(null, bytes, path)
+                                    },
                                     trailingContent = {
                                         TextButton(enabled = !busy, onClick = {
-                                            pendingArchive = PendingArchiveExport(current!!.uri, null, path)
+                                            pendingArchive = PendingArchiveExport(
+                                                if (nestedBytes == null) current!!.uri else null, nestedBytes, path
+                                            )
                                             archiveExporter.launch(path.substringAfterLast('/').ifBlank { "unity_asset.bin" })
                                         }) { Text("EXPORT") }
                                     }
@@ -439,34 +446,9 @@ private fun AssetStudioApp() {
                                 ListItem(
                                     headlineContent = { Text(name, maxLines = 2) },
                                     modifier = Modifier.clickable {
-                                        if (nestedBytes == null) current?.let { openArchiveEntry(it, name) }
-                                        else {
-                                            val parent = current
-                                            if (parent != null) {
-                                                val source = java.io.ByteArrayInputStream(nestedBytes)
-                                                busy = true
-                                                status = "در حال بازکردن $name …"
-                                                scope.launch {
-                                                    val result = withContext(Dispatchers.IO) {
-                                                        runCatching { ArchiveEntryExtractor.readEntry(source, name) }
-                                                    }
-                                                    result.fold(
-                                                        { bytes ->
-                                                            val inspected = runCatching {
-                                                                AssetInputInspector.inspect(name, java.io.ByteArrayInputStream(bytes))
-                                                            }
-                                                            inspected.fold(
-                                                                { nestedBytes = bytes; nestedName = name; nestedInspection = it
-                                                                  bundle = (it as? UnityInspection.UnityFs)?.bundle },
-                                                                { status = "خطا: ${it.message ?: "unknown"}" }
-                                                            )
-                                                        },
-                                                        { status = "خطا: ${it.message ?: "unknown"}" }
-                                                    )
-                                                    busy = false
-                                                }
-                                            }
-                                        }
+                                        val bytes = nestedBytes
+                                        if (bytes == null) openArchiveEntry(current?.uri, null, name)
+                                        else openArchiveEntry(null, bytes, name)
                                     },
                                     trailingContent = {
                                         TextButton(enabled = !busy, onClick = {
