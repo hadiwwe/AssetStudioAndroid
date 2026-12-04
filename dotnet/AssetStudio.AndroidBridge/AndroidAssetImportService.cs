@@ -1,6 +1,7 @@
 using Android.Content;
 using System.Globalization;
 using System.Text;
+using Newtonsoft.Json;
 using Android.Database;
 using Uri = Android.Net.Uri;
 using Android.Provider;
@@ -255,6 +256,8 @@ public sealed class AndroidAssetSession : IDisposable
         byte[] payload = assetObject switch
         {
             AssetStudio.TextAsset textAsset => textAsset.m_Script,
+            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour =>
+                Encoding.UTF8.GetBytes(GetStructuredObjectJson(assetObject)),
             AssetStudio.Texture2D texture => AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
             AssetStudio.Sprite sprite => GetSpritePng(sprite),
             AssetStudio.Mesh mesh => Encoding.UTF8.GetBytes(EncodeMeshObj(mesh)),
@@ -300,8 +303,82 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.AudioClip audioClip =>
                 $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
+            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour =>
+                $"{safeName}_{item.PathId}.json",
             _ => $"{safeName}_{item.PathId}.bin"
         };
+    }
+
+    private static string GetStructuredObjectJson(AssetStudio.Object assetObject)
+    {
+        object data = assetObject switch
+        {
+            AssetStudio.Material material => new
+            {
+                kind = "Material",
+                name = material.m_Name,
+                shader = material.m_Shader?.Name,
+                textures = material.m_SavedProperties?.m_TexEnvs?.Select(pair => new
+                {
+                    name = pair.Key,
+                    texture = pair.Value.m_Texture?.Name,
+                    scale = new[] { pair.Value.m_Scale.x, pair.Value.m_Scale.y },
+                    offset = new[] { pair.Value.m_Offset.x, pair.Value.m_Offset.y }
+                }),
+                floats = material.m_SavedProperties?.m_Floats?.Select(pair => new { name = pair.Key, value = pair.Value }),
+                integers = material.m_SavedProperties?.m_Ints?.Select(pair => new { name = pair.Key, value = pair.Value }),
+                colors = material.m_SavedProperties?.m_Colors?.Select(pair => new { name = pair.Key, value = pair.Value.ToString() })
+            },
+            AssetStudio.Shader shader => new
+            {
+                kind = "Shader",
+                name = shader.Name,
+                parsedName = shader.m_ParsedForm?.m_Name,
+                customEditor = shader.m_ParsedForm?.m_CustomEditorName,
+                fallback = shader.m_ParsedForm?.m_FallbackName,
+                keywords = shader.m_ParsedForm?.m_KeywordNames,
+                properties = shader.m_ParsedForm?.m_PropInfo?.m_Props?.Select(property => new
+                {
+                    name = property.m_Name,
+                    description = property.m_Description,
+                    type = property.m_Type.ToString(),
+                    flags = property.m_Flags.ToString(),
+                    defaultValue = property.m_DefValue,
+                    textureDefault = property.m_DefTexture?.m_DefaultName,
+                    textureDimension = property.m_DefTexture?.m_TexDim.ToString()
+                }),
+                dependencies = shader.m_ParsedForm?.m_Dependencies?.Select(item => new { from = item.from, to = item.to }),
+                subShaderCount = shader.m_ParsedForm?.m_SubShaders?.Count ?? 0,
+                platforms = shader.platforms?.Select(platform => platform.ToString()),
+                compressedBlobBytes = shader.compressedBlob?.Length ?? 0
+            },
+            AssetStudio.MonoBehaviour behaviour => BuildMonoBehaviourInfo(behaviour),
+            _ => throw new ArgumentOutOfRangeException(nameof(assetObject))
+        };
+
+        return JsonConvert.SerializeObject(data, Formatting.Indented);
+    }
+
+    private static object BuildMonoBehaviourInfo(AssetStudio.MonoBehaviour behaviour)
+    {
+        var info = new Dictionary<string, object?>
+        {
+            ["kind"] = "MonoBehaviour",
+            ["name"] = behaviour.Name,
+            ["enabled"] = behaviour.m_Enabled != 0,
+            ["scriptReferenceName"] = behaviour.m_Script?.Name,
+            ["customSerializedDataAvailable"] = false,
+            ["note"] = "Custom MonoBehaviour fields need the matching Unity TypeTree or game-specific class database; this export reports the parsed script/header metadata."
+        };
+
+        if (behaviour.m_Script?.TryGet(out var script) == true)
+        {
+            info["scriptClass"] = script.m_ClassName;
+            info["scriptNamespace"] = script.m_Namespace;
+            info["scriptAssembly"] = script.m_AssemblyName;
+        }
+
+        return info;
     }
 
     private static byte[] GetSpritePng(AssetStudio.Sprite sprite)
