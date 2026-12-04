@@ -813,10 +813,8 @@ private fun AssetStudioApp() {
                                                             }
                                                             result.fold(
                                                                 { zipBytes ->
-                                                                    val astc = typeInfo?.typeTree?.isNotEmpty() == true
-                                                                    val mipLabel = if (astc) "ZIP • ASTC mipmaps" else "ZIP • PNG mipmaps"
                                                                     pendingMediaExport = PendingMediaExport(
-                                                                        "asset_${obj.pathId}_mipmaps.zip", zipBytes, mipLabel
+                                                                        "asset_${obj.pathId}_mipmaps.zip", zipBytes, "ZIP • texture mipmaps"
                                                                     )
                                                                     status = "سطوح Mipmap استخراج شدند؛ فایل ZIP آمادهٔ ذخیره است."
                                                                     mediaExporter.launch(pendingMediaExport!!.fileName)
