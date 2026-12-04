@@ -1,9 +1,5 @@
 package com.assetstudio.unity
 
-import java.io.ByteArrayOutputStream
-import java.nio.charset.StandardCharsets
-import kotlin.math.max
-
 /**
  * Converts a supported Unity Mesh TypeTree value map into a Wavefront OBJ.
  *
@@ -40,7 +36,7 @@ object MeshObjExporter {
         val vertexCount = vertexData.intValue("m_VertexCount")
             ?: fields.intValue("m_VertexCount")
             ?: error("Mesh vertex count is missing")
-        require(vertexCount in 1..5_000_000) { "Unsupported vertex count: $vertexCount" }
+        require(vertexCount in 1..500_000) { "Unsupported vertex count: $vertexCount" }
 
         val rawVertexData = vertexData.byteArrayValue("m_DataSize")
             ?: vertexData.byteArrayValue("data")
@@ -153,6 +149,7 @@ object MeshObjExporter {
                 appendFaceVertex(out, c, uv != null, normal != null)
                 out.append('\n')
                 faceCount++
+                require(faceCount <= 1_000_000) { "Mesh has too many faces for safe OBJ export" }
                 i += 3
             }
         }
