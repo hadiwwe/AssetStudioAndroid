@@ -9,7 +9,7 @@ import java.util.zip.DeflaterOutputStream
  * Currently supports DXT1 (Unity TextureFormat 10) and DXT5 (TextureFormat 12).
  */
 object UnityTextureDecoder {
-    private const val MAX_PIXELS = 32_000_000L
+    private const val MAX_PIXELS = 16_000_000L
 
     fun decodeToPng(fields: Map<String, Any?>, payload: ByteArray): ByteArray? {
         val width = fields.intField("m_Width") ?: return null
@@ -180,13 +180,16 @@ object UnityTextureDecoder {
     }
 
     private fun encodePng(width: Int, height: Int, rgba: ByteArray): ByteArray {
-        val raw = ByteArrayOutputStream(height * (width * 4 + 1))
-        for (y in 0 until height) {
-            raw.write(0) // PNG filter: None
-            raw.write(rgba, y * width * 4, width * 4)
-        }
+        // Feed scanlines directly to the deflater. Building a second full-size raw
+        // image buffer can nearly double peak memory on large mobile textures.
         val compressed = ByteArrayOutputStream()
-        DeflaterOutputStream(compressed).use { it.write(raw.toByteArray()) }
+        DeflaterOutputStream(compressed).use { deflater ->
+            val rowBytes = width * 4
+            for (y in 0 until height) {
+                deflater.write(0) // PNG filter: None
+                deflater.write(rgba, y * rowBytes, rowBytes)
+            }
+        }
         val png = ByteArrayOutputStream()
         png.write(byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10))
         val ihdr = ByteArrayOutputStream(13)
