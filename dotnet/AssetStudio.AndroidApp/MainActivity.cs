@@ -213,12 +213,13 @@ public sealed class MainActivity : Activity
         try
         {
             var service = new AndroidAssetImportService(ApplicationContext!);
-            pendingSession = await Task.Run(() => service.LoadUris(selectedUris));
-            var newObjects = await Task.Run(() => pendingSession.GetObjectSummaries());
-            var externalReferences = pendingSession.GetExternalReferenceSummaries();
+            var loadedSession = await Task.Run(() => service.LoadUris(selectedUris));
+            pendingSession = loadedSession;
+            var newObjects = await Task.Run(() => loadedSession.GetObjectSummaries());
+            var externalReferences = loadedSession.GetExternalReferenceSummaries();
 
             _session?.Dispose();
-            _session = pendingSession;
+            _session = loadedSession;
             pendingSession = null;
             _objects = newObjects;
             _visibleObjects = newObjects;
@@ -295,6 +296,20 @@ public sealed class MainActivity : Activity
         }
     }
 
+    private void SetObjectOperationBusy(bool busy)
+    {
+        _openButton.Enabled = !busy;
+        _searchBox.Enabled = !busy;
+        _typeFilter.Enabled = !busy;
+        _objectList.Enabled = !busy;
+        _exportButton.Enabled = !busy && _selectedObject is not null;
+        _previewButton.Enabled = !busy &&
+            _selectedObject?.TypeName is "Texture2D" or "Sprite";
+        _inspectButton.Enabled = !busy &&
+            _selectedObject?.TypeName is "Material" or "Shader" or "MonoBehaviour" or
+                "AnimationClip" or "Mesh" or "AudioClip" or "Texture2D" or "Sprite";
+    }
+
     private async Task PreviewSelectedTexture()
     {
         if (_selectedObject is null || _session is null ||
@@ -303,14 +318,16 @@ public sealed class MainActivity : Activity
             return;
         }
 
-        _previewButton.Enabled = false;
-        _status.Text = $"Decoding {_selectedObject.Name}…";
+        var activeSession = _session;
+        var selectedObject = _selectedObject;
+        SetObjectOperationBusy(true);
+        _status.Text = $"Decoding {selectedObject.Name}…";
 
         try
         {
-            var selected = _selectedObject;
+            var selected = selectedObject;
             var pngBytes = await Task.Run(() =>
-                _session.GetTexturePreviewPng(selected.FileName, selected.PathId));
+                activeSession.GetTexturePreviewPng(selected.FileName, selected.PathId));
             var bitmap = await Task.Run(() =>
                 BitmapFactory.DecodeByteArray(pngBytes, 0, pngBytes.Length)
                 ?? throw new InvalidDataException("Android could not decode the generated PNG."));
@@ -336,7 +353,7 @@ public sealed class MainActivity : Activity
         }
         finally
         {
-            _previewButton.Enabled = _selectedObject?.TypeName is "Texture2D" or "Sprite";
+            SetObjectOperationBusy(false);
         }
     }
 
@@ -403,16 +420,18 @@ public sealed class MainActivity : Activity
             return;
         }
 
-        _exportButton.Enabled = false;
-        _status.Text = $"Exporting {_selectedObject.Name}…";
+        var activeSession = _session;
+        var selectedObject = _selectedObject;
+        SetObjectOperationBusy(true);
+        _status.Text = $"Exporting {selectedObject.Name}…";
 
         try
         {
-            var selected = _selectedObject;
+            var selected = selectedObject;
             using var output = ContentResolver?.OpenOutputStream(destinationUri)
                 ?? throw new IOException("Android could not open the selected export destination.");
 
-            await Task.Run(() => _session.WriteObjectPayload(
+            await Task.Run(() => activeSession.WriteObjectPayload(
                 selected.FileName,
                 selected.PathId,
                 output));
@@ -425,7 +444,7 @@ public sealed class MainActivity : Activity
         }
         finally
         {
-            _exportButton.Enabled = _selectedObject is not null;
+            SetObjectOperationBusy(false);
         }
     }
 
