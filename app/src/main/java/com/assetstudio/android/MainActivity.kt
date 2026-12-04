@@ -499,8 +499,20 @@ private fun AssetStudioApp() {
                             Text("خواندن جدول Objectها کامل نشد: ${h.warning ?: "ساختار ناشناخته"}",
                                 color = MaterialTheme.colorScheme.error)
                         } else {
-                            Text("Objects: ${h.objectCount} • Types: ${h.types.size}",
+                            Text("Objects: ${h.objectCount} • Types: ${h.types.size} • External refs: ${h.externalReferences.size}",
                                 style = MaterialTheme.typography.titleSmall)
+                            if (h.externalReferences.isNotEmpty()) {
+                                Text("وابستگی‌های خارجی", style = MaterialTheme.typography.titleMedium)
+                                LazyColumn(Modifier.heightIn(max = 150.dp)) {
+                                    items(h.externalReferences.take(200)) { reference ->
+                                        ListItem(
+                                            headlineContent = { Text(reference.path.ifBlank { "(بدون مسیر)" }, maxLines = 2) },
+                                            supportingContent = { Text("GUID: ${reference.guid} • Type: ${reference.type}", maxLines = 2) }
+                                        )
+                                        HorizontalDivider()
+                                    }
+                                }
+                            }
                             LazyColumn(Modifier.weight(0.62f)) {
                                 items(h.objects) { obj ->
                                     val className = h.types.getOrNull(obj.typeId)?.typeTree?.firstOrNull()?.typeName
