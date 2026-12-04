@@ -66,14 +66,18 @@ object SerializedFileReader {
         val prefix = readAtMost(input, 48)
         require(prefix.size >= 16) { "SerializedFile is too small" }
 
-        // The format version is always stored at byte offset 8 in the legacy prefix.
-        val headerCursor = MetaCursor(prefix, littleEndian = false)
-        headerCursor.skip(8)
-        val version = headerCursor.u32()
-        require(version in 5L..100L) { "Unsupported SerializedFile version: $version" }
+        // Header integers can be stored in either byte order; detect it from the version field.
+        val versionBigEndian = MetaCursor(prefix, littleEndian = false, start = 8).u32()
+        val versionLittleEndian = MetaCursor(prefix, littleEndian = true, start = 8).u32()
+        val headerLittleEndian = when {
+            versionBigEndian in 5L..100L -> false
+            versionLittleEndian in 5L..100L -> true
+            else -> throw IllegalArgumentException("Invalid SerializedFile version field")
+        }
+        val version = if (headerLittleEndian) versionLittleEndian else versionBigEndian
 
         if (version < 9) {
-            val legacy = MetaCursor(prefix, littleEndian = false)
+            val legacy = MetaCursor(prefix, littleEndian = headerLittleEndian)
             val metadataSize = legacy.u32()
             val fileSize = legacy.u32()
             legacy.u32()
@@ -92,7 +96,7 @@ object SerializedFileReader {
 
         if (version >= 22) {
             require(prefix.size >= 48) { "Truncated SerializedFile v22 header" }
-            val modern = MetaCursor(prefix, littleEndian = false, start = 16)
+            val modern = MetaCursor(prefix, littleEndian = headerLittleEndian, start = 16)
             metadataSize = modern.i64()
             fileSize = modern.i64()
             dataOffset = modern.i64()
@@ -100,7 +104,7 @@ object SerializedFileReader {
             headerSize = 48
         } else {
             require(prefix.size >= 20) { "Truncated SerializedFile legacy header" }
-            val legacy = MetaCursor(prefix, littleEndian = false)
+            val legacy = MetaCursor(prefix, littleEndian = headerLittleEndian)
             metadataSize = legacy.u32()
             fileSize = legacy.u32()
             legacy.u32() // version, already read
