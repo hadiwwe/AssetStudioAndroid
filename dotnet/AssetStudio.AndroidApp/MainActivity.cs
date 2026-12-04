@@ -125,7 +125,7 @@ public sealed class MainActivity : Activity
             _selectedObject = _visibleObjects[args.Position];
             _exportButton.Enabled = true;
             _previewButton.Enabled = _selectedObject.TypeName is "Texture2D" or "Sprite";
-            _inspectButton.Enabled = _selectedObject.TypeName is "Material" or "Shader" or "MonoBehaviour" or "AnimationClip" or "Mesh" or "AudioClip";
+            _inspectButton.Enabled = _selectedObject.TypeName is "Material" or "Shader" or "MonoBehaviour" or "AnimationClip" or "Mesh" or "AudioClip" or "Texture2D" or "Sprite";
             _status.Text = $"Selected: {_selectedObject.Name} ({_selectedObject.TypeName})";
         };
 
@@ -343,7 +343,7 @@ public sealed class MainActivity : Activity
     private void InspectSelectedObject()
     {
         if (_selectedObject is null || _session is null ||
-            _selectedObject.TypeName is not ("Material" or "Shader" or "MonoBehaviour" or "AnimationClip" or "Mesh" or "AudioClip"))
+            _selectedObject.TypeName is not ("Material" or "Shader" or "MonoBehaviour" or "AnimationClip" or "Mesh" or "AudioClip" or "Texture2D" or "Sprite"))
         {
             return;
         }
