@@ -73,7 +73,7 @@ object SerializedObjectDecoder {
             UnityAssetKind.AUDIO -> listOf("m_AudioData", "m_AudioDataRaw", "audio data")
             else -> listOf("m_ImageData", "image data", "m_TextureData")
         }
-        val payload = names.firstNotNullOfOrNull { findField(preview.fields, it) }
+        val payload = names.firstNotNullOfOrNull { findField(preview.fields, it) as? ByteArray }
             ?: findFirstByteArray(preview.fields)
             ?: error("No binary media payload field was found in the TypeTree data")
         require(payload.isNotEmpty()) { "Media payload is empty" }
@@ -155,7 +155,7 @@ object SerializedObjectDecoder {
                 require(count <= 16 * 1024 * 1024) { "Array is too large to decode safely" }
                 val values = ArrayList<Any?>(count)
                 repeat(count) { values += parseValue(dataNode, cursor) }
-                if (values.all { it is Int && it in 0..255 }) ByteArray(values.size) { values[it] as Int.toByte() }
+                if (values.all { it is Int && it in 0..255 }) ByteArray(values.size) { (values[it] as Int).toByte() }
                 else values
             }
             "bool" -> cursor.u8() != 0
