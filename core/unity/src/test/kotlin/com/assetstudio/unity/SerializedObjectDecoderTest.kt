@@ -98,6 +98,17 @@ class SerializedObjectDecoderTest {
         )
         assertEquals(image.toList(), extracted.toList())
     }
+    @Test
+    fun findsTexturePointerInsideSpriteRenderData() {
+        val fields = mapOf(
+            "m_RD" to mapOf(
+                "texture" to mapOf("m_FileID" to 0, "m_PathID" to 987654321L)
+            )
+        )
+        val pointer = SerializedObjectDecoder.findObjectPointer(fields, "texture")
+        assertEquals(SerializedObjectPointer(0, 987654321L), pointer)
+    }
+
     private fun ByteArrayOutputStream.writeIntLe(value: Int) {
         repeat(4) { write((value ushr (it * 8)) and 0xff) }
     }
