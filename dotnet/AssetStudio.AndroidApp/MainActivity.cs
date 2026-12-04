@@ -25,6 +25,7 @@ public sealed class MainActivity : Activity
     private Button _previewButton = null!;
     private ListView _objectList = null!;
     private AndroidAssetSession? _session;
+    private Bitmap? _previewBitmap;
     private IReadOnlyList<AndroidAssetObjectSummary> _objects = Array.Empty<AndroidAssetObjectSummary>();
     private AndroidAssetObjectSummary? _selectedObject;
 
@@ -212,15 +213,18 @@ public sealed class MainActivity : Activity
             var selected = _selectedObject;
             var pngBytes = await Task.Run(() =>
                 _session.GetTexturePreviewPng(selected.FileName, selected.PathId));
-            using var bitmap = await Task.Run(() =>
+            var bitmap = await Task.Run(() =>
                 BitmapFactory.DecodeByteArray(pngBytes, 0, pngBytes.Length)
                 ?? throw new InvalidDataException("Android could not decode the generated PNG."));
+
+            _previewBitmap?.Dispose();
+            _previewBitmap = bitmap;
 
             var imageView = new ImageView(this)
             {
                 AdjustViewBounds = true
             };
-            imageView.SetImageBitmap(bitmap);
+            imageView.SetImageBitmap(_previewBitmap);
 
             new AlertDialog.Builder(this)
                 .SetTitle(selected.Name)
@@ -316,6 +320,8 @@ public sealed class MainActivity : Activity
     {
         _session?.Dispose();
         _session = null;
+        _previewBitmap?.Dispose();
+        _previewBitmap = null;
         base.OnDestroy();
     }
 }
