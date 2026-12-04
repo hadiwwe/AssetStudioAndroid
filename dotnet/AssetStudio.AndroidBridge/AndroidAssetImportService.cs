@@ -261,6 +261,18 @@ public sealed class AndroidAssetSession : IDisposable
         destination.Write(payload, 0, payload.Length);
     }
 
+    public byte[] GetTexturePreviewPng(string fileName, long pathId)
+    {
+        ThrowIfDisposed();
+        var assetObject = FindObject(fileName, pathId);
+        if (assetObject is not AssetStudio.Texture2D texture)
+        {
+            throw new InvalidOperationException("The selected Unity object is not a Texture2D.");
+        }
+
+        return AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture);
+    }
+
     public string GetObjectExportFileName(AndroidAssetObjectSummary item)
     {
         ArgumentNullException.ThrowIfNull(item);
