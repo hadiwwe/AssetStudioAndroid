@@ -173,6 +173,55 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun decodesEtc2Rgb8A1DifferentialTransparentSelector() {
+        // Non-opaque differential block: selector 2 is transparent.
+        val block = ByteArray(8)
+        block[5] = 1 // MSB for texel (0, 0), selecting index 2.
+        val pixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(block, 0)
+        assertEquals(listOf(0, 0, 0, 0), pixels[0].toList())
+        assertEquals(listOf(0, 0, 0, 255), pixels[1].toList())
+    }
+
+    @Test
+    fun decodesEtc2Rgb8A1OpaqueDifferentialBlock() {
+        val block = ByteArray(8)
+        block[3] = 2 // Opaque bit; differential mode with selector zero.
+        val pixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(block, 0)
+        assertEquals(listOf(2, 2, 2, 255), pixels[0].toList())
+    }
+
+    @Test
+    fun appliesPunchthroughAlphaToEtc2TModeButNotPlanarMode() {
+        val tBlock = byteArrayOf(0xF9.toByte(), 0, 0, 0, 0, 1, 0, 0)
+        val tPixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(tBlock, 0)
+        assertEquals(0, tPixels[0][3])
+        assertEquals(255, tPixels[1][3])
+
+        val planarBlock = byteArrayOf(0, 0, 0xF9.toByte(), 0, 0, 0, 0, 0)
+        val planarPixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(planarBlock, 0)
+        assertEquals(255, planarPixels[0][3])
+        assertEquals(255, planarPixels[15][3])
+    }
+
+    @Test
+    fun convertsEtc2Rgb8A1TexturePayloadToPng() {
+        val payload = ByteArray(8)
+        payload[5] = 1
+        val png = assertNotNull(
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 46),
+                payload
+            )
+        )
+        assertContentEquals(
+            byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
+            png.copyOfRange(0, 8)
+        )
+        assertEquals(4, readInt(png, 16))
+        assertEquals(4, readInt(png, 20))
+    }
+
+    @Test
     fun convertsEtc2Rgba8TexturePayloadToPng() {
         val payload = ByteArray(16)
         payload[0] = 128.toByte()
