@@ -28,7 +28,7 @@ object AnimationClipExporter {
                 ?: emptyList<Any?>()
             require(records.size <= MAX_CURVES_PER_FAMILY) { "Animation clip contains too many $family curves" }
             totalCurves += records.size
-            curves[family] = records.mapIndexed { index, record -> normalizeCurve(record, index) }
+            curves[family] = records.mapIndexed { index, record -> normalizeCurve(record, index, family == "compressedRotation") }
         }
 
         val document = linkedMapOf<String, Any?>(
@@ -45,7 +45,7 @@ object AnimationClipExporter {
         return UnityObjectJsonExporter.export(document, "AnimationClip")
     }
 
-    private fun normalizeCurve(value: Any?, index: Int): Map<String, Any?> {
+    private fun normalizeCurve(value: Any?, index: Int, decodePacked: Boolean): Map<String, Any?> {
         val record = value as? Map<*, *> ?: return mapOf("index" to index, "value" to value)
         val result = LinkedHashMap<String, Any?>()
         result["index"] = index
@@ -57,12 +57,27 @@ object AnimationClipExporter {
             val keys = findNamedValue(curveData, "m_Curve") ?: findNamedValue(curveData, "curve")
             if (keys is List<*>) result["keyframeCount"] = keys.size
         }
+        if (decodePacked) {
+            result["decodedPacked"] = decodeCompressedCurve(record)
+        }
         // Keep unknown version-specific fields: they can contain binding and tangent metadata.
         record.forEach { (key, fieldValue) ->
             val name = key?.toString() ?: return@forEach
             if (name !in result && name !in setOf("curve", "m_Curve")) result[name] = fieldValue
         }
         return result
+    }
+
+    private fun decodeCompressedCurve(record: Map<*, *>): Map<String, Any?> {
+        val decoded = LinkedHashMap<String, Any?>()
+        fun packed(name: String): Map<*, *>? = record[name] as? Map<*, *>
+        runCatching { packed("m_Times")?.let { decoded["quantizedTimes"] = PackedVectorDecoder.decodePackedIntVector(it).values.toList() } }
+            .onFailure { decoded["timesDecodeError"] = it.message ?: "Unable to decode packed times" }
+        runCatching { packed("m_Values")?.let { decoded["quaternions"] = PackedVectorDecoder.decodePackedQuaternionVector(it).values } }
+            .onFailure { decoded["valuesDecodeError"] = it.message ?: "Unable to decode packed quaternions" }
+        runCatching { packed("m_Slopes")?.let { decoded["slopes"] = PackedVectorDecoder.decodePackedFloatVector(it).values.toList() } }
+            .onFailure { decoded["slopesDecodeError"] = it.message ?: "Unable to decode packed slopes" }
+        return decoded
     }
 
     private fun findNamedValue(value: Any?, name: String): Any? {
