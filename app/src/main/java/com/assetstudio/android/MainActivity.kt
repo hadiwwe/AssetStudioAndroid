@@ -55,7 +55,7 @@ private fun AssetStudioApp() {
     var nestedName by remember { mutableStateOf<String?>(null) }
     var nestedBytes by remember { mutableStateOf<ByteArray?>(null) }
     var textAssetPreview by remember { mutableStateOf<TextAssetPreview?>(null) }
-    var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }
+    var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }\n    var selectedAssetDetails by remember { mutableStateOf<UnityAssetDetails?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -545,7 +545,7 @@ private fun AssetStudioApp() {
                                                         pendingSerialized = PendingSerializedExport(
                                                             if (nestedBytes == null) current!!.uri else null, nestedBytes, h, obj
                                                         )
-                                                        serializedExporter.launch("object_${obj.pathId}_${obj.classId ?: obj.typeId}.bin")
+                                                        val details = UnityAssetFeatureSupport.details(h, obj, h.types.getOrNull(obj.typeId))\n                                                        serializedExporter.launch(UnityAssetFeatureSupport.exportFileName(obj, details))
                                                     }
                                                 ) { Text("EXPORT") }
                                             }
@@ -572,7 +572,7 @@ private fun AssetStudioApp() {
                     }
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
                 }
-                textAssetPreview?.let { preview ->
+                selectedAssetDetails?.let { details ->\n                    AlertDialog(\n                        onDismissRequest = { selectedAssetDetails = null },\n                        title = { Text(details.kind.label) },\n                        text = {\n                            Column {\n                                Text("Class ID: ${details.classId ?: "نامشخص"} • Path ID: ${details.pathId}")\n                                Text("اندازه داده: ${details.byteSize} بایت")\n                                Text("TypeTree: ${if (details.typeTreeAvailable) "موجود" else "در دسترس نیست"}")\n                                Text("فرمت قابل‌شناسایی: ${details.payloadFormat ?: "نامشخص؛ دادهٔ خام Unity"}")\n                                Text("پسوند پیشنهادی: .${details.suggestedExtension}")\n                                Spacer(Modifier.height(8.dp))\n                                Text("فیلدهای اصلی: ${details.fieldNames.joinToString()}")\n                                Spacer(Modifier.height(8.dp))\n                                Text("ساختار TypeTree (حداکثر 160 سطر):")\n                                Text(details.schemaPreview.joinToString("\\n").ifBlank { "ساختار در فایل موجود نیست." })\n                            }\n                        },\n                        confirmButton = { TextButton(onClick = { selectedAssetDetails = null }) { Text("بستن") } }\n                    )\n                }\n                textAssetPreview?.let { preview ->
                     AlertDialog(
                         onDismissRequest = { textAssetPreview = null },
                         title = { Text(preview.name) },
