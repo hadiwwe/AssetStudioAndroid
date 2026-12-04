@@ -82,7 +82,7 @@ public sealed class MainActivity : Activity
             Text = "Inspect selected object",
             Enabled = false
         };
-        _inspectButton.Click += (_, _) => InspectSelectedObject();
+        _inspectButton.Click += async (_, _) => await InspectSelectedObject();
 
         _searchBox = new EditText(this)
         {
@@ -357,7 +357,7 @@ public sealed class MainActivity : Activity
         }
     }
 
-    private void InspectSelectedObject()
+    private async Task InspectSelectedObject()
     {
         if (_selectedObject is null || _session is null ||
             _selectedObject.TypeName is not ("Material" or "Shader" or "MonoBehaviour" or "AnimationClip" or "Mesh" or "AudioClip" or "Texture2D" or "Sprite"))
@@ -365,11 +365,19 @@ public sealed class MainActivity : Activity
             return;
         }
 
+        var activeSession = _session;
+        var selectedObject = _selectedObject;
+        SetObjectOperationBusy(true);
+        _status.Text = $"Reading details: {selectedObject.Name}…";
+
         try
         {
-            var json = _session.GetObjectDetailsJson(
-                _selectedObject.FileName,
-                _selectedObject.PathId);
+            // Mesh skinning and blend-shape metadata can be large. Keep JSON
+            // serialization off the Android UI thread.
+            var json = await Task.Run(() => activeSession.GetObjectDetailsJson(
+                selectedObject.FileName,
+                selectedObject.PathId));
+
             var details = new TextView(this)
             {
                 Text = json,
@@ -383,16 +391,20 @@ public sealed class MainActivity : Activity
             scroll.AddView(details);
 
             new AlertDialog.Builder(this)
-                .SetTitle($"{_selectedObject.Name} — {_selectedObject.TypeName}")
+                .SetTitle($"{selectedObject.Name} — {selectedObject.TypeName}")
                 .SetView(scroll)
                 .SetPositiveButton("Close", (_, _) => { })
                 .Show();
 
-            _status.Text = $"Details ready: {_selectedObject.Name}";
+            _status.Text = $"Details ready: {selectedObject.Name}";
         }
         catch (Exception exception)
         {
             _status.Text = $"Inspection failed: {exception.Message}";
+        }
+        finally
+        {
+            SetObjectOperationBusy(false);
         }
     }
 
