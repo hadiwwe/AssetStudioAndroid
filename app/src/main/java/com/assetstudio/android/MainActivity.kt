@@ -711,8 +711,20 @@ private fun AssetStudioApp() {
                                                                     val extracted = source.use {
                                                                         SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
                                                                     }
-                                                                    val format = extracted.first
-                                                                    val bytes = extracted.second
+                                                                    var format = extracted.first
+                                                                    var bytes = extracted.second
+                                                                    if (resolvedClassId == 28 && format == "Unity raw/compressed data") {
+                                                                        val fieldSource = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                            ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                            ?: error("Cannot reopen SerializedFile")
+                                                                        val decodedFields = fieldSource.use {
+                                                                            SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
+                                                                        }
+                                                                        UnityTextureDecoder.decodeToPng(decodedFields.fields, bytes)?.let { png ->
+                                                                            bytes = png
+                                                                            format = "PNG"
+                                                                        }
+                                                                    }
                                                                     val bitmap = if (resolvedClassId == 28 &&
                                                                         format in setOf("PNG", "JPEG", "WebP") &&
                                                                         bytes.size <= 32 * 1024 * 1024) {
