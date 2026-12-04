@@ -35,6 +35,7 @@ private data class PendingSerializedExport(
     val header: SerializedFileHeader,
     val objectInfo: SerializedObjectInfo
 )
+private data class PendingArchiveExport(val uri: Uri, val entryName: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,6 +47,7 @@ private fun AssetStudioApp() {
     var bundle by remember { mutableStateOf<UnityFsBundle?>(null) }
     var pendingNode by remember { mutableStateOf<UnityFsNode?>(null) }
     var pendingSerialized by remember { mutableStateOf<PendingSerializedExport?>(null) }
+    var pendingArchive by remember { mutableStateOf<PendingArchiveExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -193,6 +195,36 @@ private fun AssetStudioApp() {
         }
     }
 
+    val archiveExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { target ->
+        val pendingExport = pendingArchive
+        if (target != null && pendingExport != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                            ?: error("Cannot open source archive")
+                        val output = context.contentResolver.openOutputStream(target)
+                            ?: error("Cannot open destination")
+                        input.use { source ->
+                            output.use { destination ->
+                                ArchiveEntryExtractor.copyEntry(source, pendingExport.entryName, destination)
+                            }
+                        }
+                    }
+                }
+                busy = false
+                status = result.fold(
+                    { "استخراج فایل آرشیو موفق بود؛ $it بایت ذخیره شد." },
+                    { "خطا در استخراج فایل: ${it.message ?: "unknown"}" }
+                )
+                pendingArchive = null
+            }
+        }
+    }
+
     val current = files.getOrNull(selected)
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF80CBC4), secondary = Color(0xFFFFB74D),
@@ -282,7 +314,15 @@ private fun AssetStudioApp() {
                         Text("Unity paths in APK", style = MaterialTheme.typography.titleMedium)
                         LazyColumn(Modifier.weight(0.62f)) {
                             items(info.unityCandidates) { path ->
-                                Text(path, Modifier.padding(vertical = 5.dp))
+                                ListItem(
+                                    headlineContent = { Text(path, maxLines = 2) },
+                                    trailingContent = {
+                                        TextButton(enabled = !busy, onClick = {
+                                            pendingArchive = PendingArchiveExport(current!!.uri, path)
+                                            archiveExporter.launch(path.substringAfterLast('/').ifBlank { "unity_asset.bin" })
+                                        }) { Text("EXPORT") }
+                                    }
+                                )
                                 HorizontalDivider()
                             }
                         }
@@ -292,7 +332,15 @@ private fun AssetStudioApp() {
                         Text("Unity Bundle: ${info.info.bundles.size} • SerializedFile: ${info.info.serializedFiles.size}")
                         LazyColumn(Modifier.weight(0.62f)) {
                             items(info.info.entries) { name ->
-                                Text(name, Modifier.fillMaxWidth().padding(vertical = 5.dp))
+                                ListItem(
+                                    headlineContent = { Text(name, maxLines = 2) },
+                                    trailingContent = {
+                                        TextButton(enabled = !busy, onClick = {
+                                            pendingArchive = PendingArchiveExport(current!!.uri, name)
+                                            archiveExporter.launch(name.substringAfterLast('/').ifBlank { "archive_entry.bin" })
+                                        }) { Text("EXPORT") }
+                                    }
+                                )
                                 HorizontalDivider()
                             }
                         }
