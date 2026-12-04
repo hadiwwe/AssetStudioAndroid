@@ -1,6 +1,6 @@
 using Android.Content;
 using Android.Database;
-using Android.Net;
+using Uri = Android.Net.Uri;
 using Android.Provider;
 using AssetStudio;
 
