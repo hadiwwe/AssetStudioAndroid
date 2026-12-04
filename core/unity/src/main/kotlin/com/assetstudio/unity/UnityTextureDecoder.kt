@@ -31,7 +31,7 @@ object UnityTextureDecoder {
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
                 val colorsOffset = offset + if (format == 12) 8 else 0
-                val colors = decodeColorBlock(payload, colorsOffset)
+                val colors = decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
                 for (py in 0 until 4) {
                     for (px in 0 until 4) {
@@ -53,13 +53,13 @@ object UnityTextureDecoder {
         return encodePng(width, height, rgba)
     }
 
-    private fun decodeColorBlock(data: ByteArray, offset: Int): Array<IntArray> {
+    private fun decodeColorBlock(data: ByteArray, offset: Int, forceFourColors: Boolean): Array<IntArray> {
         val c0 = u16(data, offset)
         val c1 = u16(data, offset + 2)
         val palette = Array(4) { IntArray(4) }
         rgb565(c0).copyInto(palette[0])
         rgb565(c1).copyInto(palette[1])
-        if (c0 > c1) {
+        if (c0 > c1 || forceFourColors) {
             for (channel in 0..2) {
                 palette[2][channel] = (2 * palette[0][channel] + palette[1][channel]) / 3
                 palette[3][channel] = (palette[0][channel] + 2 * palette[1][channel]) / 3
