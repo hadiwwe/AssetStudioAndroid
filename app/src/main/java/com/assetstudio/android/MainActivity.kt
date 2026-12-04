@@ -733,12 +733,12 @@ private fun AssetStudioApp() {
                                                             result.fold(
                                                                 { zipBytes ->
                                                                     pendingMediaExport = PendingMediaExport(
-                                                                        "asset_\${obj.pathId}_mipmaps.zip", zipBytes, "ZIP • PNG mipmaps"
+                                                                        "asset_${obj.pathId}_mipmaps.zip", zipBytes, "ZIP • PNG mipmaps"
                                                                     )
                                                                     status = "تمام سطوح Mipmap به PNG تبدیل شدند؛ آمادهٔ ذخیره ZIP است."
                                                                     mediaExporter.launch(pendingMediaExport!!.fileName)
                                                                 },
-                                                                { status = "استخراج Mipmap انجام نشد: \${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                                { status = "استخراج Mipmap انجام نشد: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
                                                             )
                                                             busy = false
                                                         }
