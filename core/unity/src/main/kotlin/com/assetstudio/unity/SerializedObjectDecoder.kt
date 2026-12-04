@@ -32,10 +32,20 @@ object SerializedObjectDecoder {
             ?: error("TextAsset TypeTree is empty")
         val cursor = ValueCursor(raw.toByteArray(), header.endian == "Little endian")
         val fields = parseStruct(root, cursor)
-        val name = fields["m_Name"] as? String ?: "TextAsset"
-        val script = fields["m_Script"] as? ByteArray
+        val name = findField(fields, "m_Name") as? String ?: "TextAsset"
+        val script = findField(fields, "m_Script") as? ByteArray
             ?: error("TextAsset script data was not found in the TypeTree")
         return TextAssetPreview(name, script.toString(Charsets.UTF_8), script.size)
+    }
+
+    private fun findField(value: Any?, fieldName: String): Any? {
+        if (value !is Map<*, *>) return null
+        if (value.containsKey(fieldName)) return value[fieldName]
+        value.values.forEach { child ->
+            val found = findField(child, fieldName)
+            if (found != null) return found
+        }
+        return null
     }
 
     private class TreeNode(val info: SerializedTypeTreeNode) {
