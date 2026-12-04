@@ -283,7 +283,7 @@ public sealed class MainActivity : Activity
             {
                 Text = json,
                 TextSize = 13,
-                Typeface = Android.Graphics.Typeface.Monospace
+                Typeface = global::Android.Graphics.Typeface.Monospace
             };
             details.SetTextIsSelectable(true);
             details.SetPadding(24, 16, 24, 16);
