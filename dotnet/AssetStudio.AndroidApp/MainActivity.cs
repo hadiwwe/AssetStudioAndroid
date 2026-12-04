@@ -190,6 +190,7 @@ public sealed class MainActivity : Activity
         return extension switch
         {
             ".txt" => "text/plain",
+            ".png" => "image/png",
             ".ogg" => "audio/ogg",
             ".mp3" => "audio/mpeg",
             ".aac" => "audio/aac",

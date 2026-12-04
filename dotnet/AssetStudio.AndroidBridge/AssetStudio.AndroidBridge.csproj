@@ -9,5 +9,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../../third_party/assetstudio/AssetStudio/AssetStudio.csproj" />
+    <ProjectReference Include="../AssetStudio.Android.Imaging/AssetStudio.Android.Imaging.csproj" />
   </ItemGroup>
 </Project>

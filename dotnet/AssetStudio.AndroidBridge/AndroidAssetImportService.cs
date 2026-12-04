@@ -253,7 +253,7 @@ public sealed class AndroidAssetSession : IDisposable
         byte[] payload = assetObject switch
         {
             AssetStudio.TextAsset textAsset => textAsset.m_Script,
-            AssetStudio.Texture2D texture => texture.image_data.GetData(),
+            AssetStudio.Texture2D texture => AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
             AssetStudio.AudioClip audioClip => audioClip.m_AudioData.GetData(),
             _ => assetObject.GetRawData()
         };
@@ -272,7 +272,7 @@ public sealed class AndroidAssetSession : IDisposable
         return assetObject switch
         {
             AssetStudio.Texture2D texture =>
-                $"{safeName}_{item.PathId}_{texture.m_Width}x{texture.m_Height}.texturedata",
+                $"{safeName}_{item.PathId}_{texture.m_Width}x{texture.m_Height}.png",
             AssetStudio.AudioClip audioClip =>
                 $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
