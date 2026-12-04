@@ -29,7 +29,12 @@ class SerializedFileReaderTest {
         metadata.writeIntLe(3) // object byte size
         metadata.writeIntLe(0) // type index
         metadata.writeIntLe(0) // script type count
-        metadata.writeIntLe(0) // external reference count
+        metadata.writeIntLe(1) // external reference count
+        metadata.write(0) // empty legacy path
+        metadata.write(ByteArray(16) { it.toByte() }) // GUID
+        metadata.writeIntLe(2) // external type
+        metadata.write("assets/shared.assets".toByteArray(Charsets.UTF_8))
+        metadata.write(0)
 
         val dataOffset = 20 + metadata.size()
         val payload = byteArrayOf(10, 20, 30)
@@ -51,6 +56,8 @@ class SerializedFileReaderTest {
         assertEquals(1, parsed.objectCount)
         assertEquals(49, parsed.objects.single().classId)
         assertEquals(1234L, parsed.objects.single().pathId)
+        assertEquals(1, parsed.externalReferences.size)
+        assertEquals("assets/shared.assets", parsed.externalReferences.single().path)
 
         val extracted = ByteArrayOutputStream()
         SerializedFileReader.copyObjectData(
