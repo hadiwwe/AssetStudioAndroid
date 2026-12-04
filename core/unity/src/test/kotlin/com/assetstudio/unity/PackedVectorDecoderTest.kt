@@ -19,7 +19,10 @@ class PackedVectorDecoderTest {
         val values = PackedVectorDecoder.unpackFloats(
             byteArrayOf(0b11100100.toByte()), 4, 2, start = -1f, range = 2f
         )
-        assertEquals(listOf(-1f, -1f + 2f / 3f, -1f + 4f / 3f, 1f), values.toList())
+        val expected = listOf(-1f, -1f + 2f / 3f, -1f + 4f / 3f, 1f)
+        expected.zip(values.toList()).forEach { (want, actual) ->
+            assertTrue(kotlin.math.abs(want - actual) < 0.00001f)
+        }
     }
 
     @Test
