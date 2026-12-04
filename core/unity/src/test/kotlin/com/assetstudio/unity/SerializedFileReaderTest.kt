@@ -60,6 +60,56 @@ class SerializedFileReaderTest {
         assertContentEquals(payload, extracted.toByteArray())
     }
 
+    @Test
+    fun parsesVersion22ExtendedHeaderAnd64BitObjectOffsets() {
+        val metadata = ByteArrayOutputStream()
+        metadata.write("2021.3.0f1".toByteArray(Charsets.UTF_8))
+        metadata.write(0)
+        metadata.writeIntLe(13)
+        metadata.write(0)
+        metadata.writeIntLe(1)
+        metadata.writeIntLe(49)
+        metadata.write(0)
+        metadata.writeShortLe(-1)
+        metadata.write(ByteArray(16))
+        metadata.writeIntLe(0) // type dependencies
+        metadata.writeIntLe(1) // object count
+        while ((48 + metadata.size()) % 4 != 0) metadata.write(0)
+        metadata.writeLongLe(9876543210L)
+        metadata.writeLongLe(0L) // 64-bit relative data offset
+        metadata.writeIntLe(2)
+        metadata.writeIntLe(0)
+
+        val dataOffset = 48 + metadata.size()
+        val payload = byteArrayOf(7, 8)
+        val fileSize = dataOffset + payload.size
+        val file = ByteArrayOutputStream()
+        DataOutputStream(file).use { header ->
+            header.write(ByteArray(8))
+            header.writeInt(22)
+            header.writeInt(0)
+            header.writeLong(metadata.size().toLong())
+            header.writeLong(fileSize.toLong())
+            header.writeLong(dataOffset.toLong())
+            header.writeByte(0)
+            header.write(ByteArray(7))
+            header.write(metadata.toByteArray())
+            header.write(payload)
+        }
+
+        val parsed = SerializedFileReader.read(ByteArrayInputStream(file.toByteArray()))
+        assertTrue(parsed.metadataParsed, parsed.warning ?: "metadata parse failed")
+        assertEquals(48, parsed.headerSize)
+        assertEquals(22L, parsed.formatVersion)
+        assertEquals(9876543210L, parsed.objects.single().pathId)
+
+        val extracted = ByteArrayOutputStream()
+        SerializedFileReader.copyObjectData(
+            ByteArrayInputStream(file.toByteArray()), extracted, parsed, parsed.objects.single()
+        )
+        assertContentEquals(payload, extracted.toByteArray())
+    }
+
     private fun ByteArrayOutputStream.writeShortLe(value: Int) {
         write(value and 0xff)
         write((value ushr 8) and 0xff)
