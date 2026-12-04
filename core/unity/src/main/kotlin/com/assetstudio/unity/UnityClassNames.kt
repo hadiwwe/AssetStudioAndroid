@@ -16,7 +16,18 @@ object UnityClassNames {
         48 to "Shader",
         49 to "TextAsset",
         54 to "Rigidbody",
-     )
+        74 to "AnimationClip",
+        83 to "AudioClip",
+        90 to "Avatar",
+        91 to "AnimatorController",
+        95 to "Animator",
+        114 to "MonoBehaviour",
+        115 to "MonoScript",
+        128 to "Font",
+        137 to "SkinnedMeshRenderer",
+        213 to "Sprite",
+        224 to "RectTransform"
+    )
 
     fun nameOf(classId: Int?): String =
         classId?.let { names[it] } ?: "Unknown Unity Object"
