@@ -1,0 +1,39 @@
+name: .NET Android Bridge
+
+on:
+  push:
+    paths:
+      - ".gitmodules"
+      - "third_party/assetstudio"
+      - "dotnet/**"
+      - ".github/workflows/dotnet-android-bridge.yml"
+  pull_request:
+    paths:
+      - ".gitmodules"
+      - "third_party/assetstudio"
+      - "dotnet/**"
+      - ".github/workflows/dotnet-android-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with pinned upstream AssetStudio source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install .NET for Android workload
+        run: dotnet workload install android
+
+      - name: Build C# parser and Android bridge (no APK)
+        run: dotnet build dotnet/AssetStudio.AndroidBridge/AssetStudio.AndroidBridge.csproj --configuration Release

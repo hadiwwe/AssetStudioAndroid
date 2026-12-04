@@ -1,0 +1,3 @@
+[submodule "third_party/assetstudio"]
+	path = third_party/assetstudio
+	url = https://github.com/Razviar/assetstudio.git

@@ -1,0 +1,227 @@
+using Android.Content;
+using Android.Database;
+using Android.Net;
+using Android.Provider;
+using AssetStudio;
+
+namespace AssetStudio.AndroidBridge;
+
+/// <summary>
+/// Stages Android Storage Access Framework documents into app-private storage
+/// and passes ordinary file paths to the upstream AssetStudio C# parser.
+/// </summary>
+public sealed class AndroidAssetImportService
+{
+    private readonly Context _context;
+
+    public AndroidAssetImportService(Context context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _context = context.ApplicationContext ?? context;
+    }
+
+    public AndroidAssetSession LoadUris(
+        IEnumerable<Uri> contentUris,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(contentUris);
+
+        var uris = contentUris.ToArray();
+        if (uris.Length == 0)
+        {
+            throw new ArgumentException("At least one Android document URI is required.", nameof(contentUris));
+        }
+
+        var cacheRoot = _context.CacheDir?.AbsolutePath
+            ?? throw new InvalidOperationException("Android app cache directory is unavailable.");
+        var sessionDirectory = Path.Combine(
+            cacheRoot,
+            "assetstudio",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(sessionDirectory);
+
+        try
+        {
+            var stagedPaths = new List<string>(uris.Length);
+            for (var index = 0; index < uris.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var uri = uris[index]
+                    ?? throw new ArgumentException("The URI collection contains a null entry.", nameof(contentUris));
+                var displayName = GetDisplayName(uri, index);
+                var stagedName = $"{index:D4}_{displayName}";
+                var destination = Path.Combine(sessionDirectory, stagedName);
+
+                using var input = _context.ContentResolver?.OpenInputStream(uri)
+                    ?? throw new IOException($"Android could not open the selected document: {uri}");
+                using var output = new FileStream(
+                    destination,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None);
+
+                CopyWithCancellation(input, output, cancellationToken);
+                stagedPaths.Add(destination);
+            }
+
+            var manager = new AssetsManager
+            {
+                Game = GameManager.GetGame(GameType.Normal),
+                Silent = false,
+                SkipProcess = false
+            };
+
+            manager.LoadFiles(stagedPaths.ToArray());
+
+            return new AndroidAssetSession(
+                manager,
+                sessionDirectory,
+                stagedPaths,
+                manager.assetsFileList
+                    .Select(file => new AndroidAssetFileSummary(
+                        file.fileName,
+                        file.Objects?.Count ?? 0,
+                        file.unityVersion))
+                    .ToArray());
+        }
+        catch
+        {
+            TryDeleteDirectory(sessionDirectory);
+            throw;
+        }
+    }
+
+    private string GetDisplayName(Uri uri, int index)
+    {
+        string? displayName = null;
+        ICursor? cursor = null;
+
+        try
+        {
+            cursor = _context.ContentResolver?.Query(
+                uri,
+                new[] { OpenableColumns.DisplayName },
+                null,
+                null,
+                null);
+
+            if (cursor?.MoveToFirst() == true)
+            {
+                var column = cursor.GetColumnIndex(OpenableColumns.DisplayName);
+                if (column >= 0 && !cursor.IsNull(column))
+                {
+                    displayName = cursor.GetString(column);
+                }
+            }
+        }
+        catch
+        {
+            // Some document providers do not expose display-name metadata.
+        }
+        finally
+        {
+            cursor?.Close();
+            cursor?.Dispose();
+        }
+
+        var safeName = string.IsNullOrWhiteSpace(displayName)
+            ? $"document_{index:D4}"
+            : Path.GetFileName(displayName.Trim());
+
+        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
+        {
+            safeName = safeName.Replace(invalidCharacter, '_');
+        }
+
+        return string.IsNullOrWhiteSpace(safeName)
+            ? $"document_{index:D4}"
+            : safeName;
+    }
+
+    private static void CopyWithCancellation(
+        Stream input,
+        Stream output,
+        CancellationToken cancellationToken)
+    {
+        var buffer = new byte[128 * 1024];
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytesRead = input.Read(buffer, 0, buffer.Length);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            output.Write(buffer, 0, bytesRead);
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch
+        {
+            // Cache cleanup must not hide the original import exception.
+        }
+    }
+
+    internal static void DeleteSessionDirectory(string path) => TryDeleteDirectory(path);
+}
+
+/// <summary>
+/// Owns the loaded AssetStudio manager and the staged Android documents.
+/// Keep this object alive while browsing or exporting loaded objects.
+/// </summary>
+public sealed class AndroidAssetSession : IDisposable
+{
+    private readonly string _sessionDirectory;
+    private bool _disposed;
+
+    internal AndroidAssetSession(
+        AssetsManager manager,
+        string sessionDirectory,
+        IReadOnlyList<string> importedPaths,
+        IReadOnlyList<AndroidAssetFileSummary> files)
+    {
+        Manager = manager;
+        _sessionDirectory = sessionDirectory;
+        ImportedPaths = importedPaths;
+        Files = files;
+    }
+
+    public AssetsManager Manager { get; }
+    public IReadOnlyList<string> ImportedPaths { get; }
+    public IReadOnlyList<AndroidAssetFileSummary> Files { get; }
+    public int TotalObjectCount => Files.Sum(file => file.ObjectCount);
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try
+        {
+            Manager.Clear();
+        }
+        finally
+        {
+            AndroidAssetImportService.DeleteSessionDirectory(_sessionDirectory);
+        }
+    }
+}
+
+public sealed record AndroidAssetFileSummary(
+    string FileName,
+    int ObjectCount,
+    string UnityVersion);
