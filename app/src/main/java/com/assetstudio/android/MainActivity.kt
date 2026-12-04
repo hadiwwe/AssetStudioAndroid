@@ -55,6 +55,7 @@ private fun AssetStudioApp() {
     var nestedName by remember { mutableStateOf<String?>(null) }
     var nestedBytes by remember { mutableStateOf<ByteArray?>(null) }
     var textAssetPreview by remember { mutableStateOf<TextAssetPreview?>(null) }
+    var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -269,6 +270,29 @@ private fun AssetStudioApp() {
                     { "خطا در استخراج فایل: ${it.message ?: "unknown"}" }
                 )
                 pendingArchive = null
+            }
+        }
+    }
+
+    val textExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { target ->
+        val preview = pendingTextSave
+        if (target != null && preview != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(target)?.use {
+                            it.write(preview.text.toByteArray(Charsets.UTF_8))
+                        } ?: error("Cannot open text destination")
+                        preview.text.toByteArray(Charsets.UTF_8).size
+                    }
+                }
+                status = result.fold(
+                    { "TextAsset به‌صورت TXT ذخیره شد؛ $it بایت." },
+                    { "خطا در ذخیره TXT: ${it.message ?: "unknown"}" }
+                )
+                pendingTextSave = null
             }
         }
     }
@@ -554,7 +578,14 @@ private fun AssetStudioApp() {
                         title = { Text(preview.name) },
                         text = { Text(preview.text.take(8000)) },
                         confirmButton = {
-                            TextButton(onClick = { textAssetPreview = null }) { Text("بستن") }
+                            Row {
+                                TextButton(onClick = {
+                                    pendingTextSave = preview
+                                    textExporter.launch("${preview.name.ifBlank { "TextAsset" }}.txt")
+                                    textAssetPreview = null
+                                }) { Text("ذخیره TXT") }
+                                TextButton(onClick = { textAssetPreview = null }) { Text("بستن") }
+                            }
                         }
                     )
                 }
