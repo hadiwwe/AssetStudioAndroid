@@ -38,9 +38,12 @@ animation.
 
 AudioClip payloads are exported in their matching encoded format where known.
 PCM and other raw codecs are not transcoded to WAV. Mesh objects are exported
-as OBJ with vertex positions, UV0, normals, and validated triangle indices;
-invalid or incomplete geometry is reported instead of silently producing an
-empty model. External-reference matching normalizes path separators and
+as OBJ with vertex positions, UV0, normals, validated triangle indices, and
+separate OBJ groups for decoded Unity submeshes. Mesh inspection JSON reports
+vertex/channel counts, submesh ranges/topology, skinning, and blend-shape
+metadata. Invalid or incomplete geometry is reported instead of silently
+producing an empty model. AudioClip inspection JSON reports duration, sample
+rate, channels, bit depth, codec, source range, and loading flags. External-reference matching normalizes path separators and
 compares imported basenames to reduce false unresolved-dependency reports.
 If an import fails partway through parsing, the partially initialized
 AssetStudio manager is cleared before staged cache files are removed.
