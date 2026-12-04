@@ -109,6 +109,41 @@ class SerializedObjectDecoderTest {
         assertEquals(SerializedObjectPointer(0, 987654321L), pointer)
     }
 
+    @Test
+    fun findsTextureStreamDataPathOffsetAndSize() {
+        val fields = mapOf(
+            "m_StreamData" to mapOf(
+                "offset" to 4096L,
+                "size" to 8192L,
+                "path" to "archive:/CAB-example/CAB-example.resS"
+            )
+        )
+        assertEquals(
+            SerializedStreamedResource(
+                "archive:/CAB-example/CAB-example.resS",
+                4096L,
+                8192L
+            ),
+            SerializedObjectDecoder.findStreamedResource(fields)
+        )
+    }
+
+    @Test
+    fun rejectsInvalidStreamedResourceRanges() {
+        assertEquals(
+            null,
+            SerializedObjectDecoder.findStreamedResource(
+                mapOf("m_StreamData" to mapOf("offset" to -1L, "size" to 8L, "path" to "texture.resS"))
+            )
+        )
+        assertEquals(
+            null,
+            SerializedObjectDecoder.findStreamedResource(
+                mapOf("m_StreamData" to mapOf("offset" to 0L, "size" to 0L, "path" to "texture.resS"))
+            )
+        )
+    }
+
     private fun ByteArrayOutputStream.writeIntLe(value: Int) {
         repeat(4) { write((value ushr (it * 8)) and 0xff) }
     }
