@@ -265,10 +265,16 @@ public sealed class AndroidAssetSession : IDisposable
     {
         ThrowIfDisposed();
         var assetObject = FindObject(fileName, pathId);
-        if (assetObject is not AssetStudio.Texture2D texture)
+        var texture = assetObject switch
         {
-            throw new InvalidOperationException("The selected Unity object is not a Texture2D.");
-        }
+            AssetStudio.Texture2D directTexture => directTexture,
+            AssetStudio.Sprite sprite when sprite.m_RD?.texture?.TryGet(out var resolvedTexture) == true
+                => resolvedTexture,
+            AssetStudio.Sprite => throw new NotSupportedException(
+                "This Sprite has no resolvable Texture2D reference. Import its atlas or external texture file too."),
+            _ => throw new InvalidOperationException(
+                "The selected Unity object is neither Texture2D nor Sprite.")
+        };
 
         return AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture);
     }
@@ -285,6 +291,7 @@ public sealed class AndroidAssetSession : IDisposable
         {
             AssetStudio.Texture2D texture =>
                 $"{safeName}_{item.PathId}_{texture.m_Width}x{texture.m_Height}.png",
+            AssetStudio.Sprite => $"{safeName}_{item.PathId}.png",
             AssetStudio.AudioClip audioClip =>
                 $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
