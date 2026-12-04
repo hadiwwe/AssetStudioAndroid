@@ -421,10 +421,70 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.AnimationClip animationClip => BuildAnimationClipInfo(animationClip),
             AssetStudio.Mesh mesh => BuildMeshInfo(mesh),
             AssetStudio.AudioClip audioClip => BuildAudioClipInfo(audioClip),
+            AssetStudio.Texture2D texture => BuildTextureInfo(texture),
+            AssetStudio.Sprite sprite => BuildSpriteInfo(sprite),
             _ => throw new ArgumentOutOfRangeException(nameof(assetObject))
         };
 
         return JsonConvert.SerializeObject(data, Formatting.Indented);
+    }
+
+    private static object BuildTextureInfo(AssetStudio.Texture2D texture)
+    {
+        return new
+        {
+            kind = "Texture2D",
+            name = texture.m_Name,
+            width = texture.m_Width,
+            height = texture.m_Height,
+            format = texture.m_TextureFormat.ToString(),
+            mipCount = texture.m_MipCount,
+            mipMap = texture.m_MipMap,
+            streamingPath = texture.m_StreamData?.path,
+            streamingOffset = texture.m_StreamData?.offset,
+            streamingSize = texture.m_StreamData?.size,
+            imageDataBytes = texture.image_data?.Size ?? 0,
+            filterMode = texture.m_TextureSettings?.m_FilterMode,
+            anisotropicLevel = texture.m_TextureSettings?.m_Aniso,
+            mipBias = texture.m_TextureSettings?.m_MipBias,
+            wrapMode = texture.m_TextureSettings?.m_WrapMode
+        };
+    }
+
+    private static object BuildSpriteInfo(AssetStudio.Sprite sprite)
+    {
+        return new
+        {
+            kind = "Sprite",
+            name = sprite.m_Name,
+            rect = new
+            {
+                x = sprite.m_Rect?.x ?? 0,
+                y = sprite.m_Rect?.y ?? 0,
+                width = sprite.m_Rect?.width ?? 0,
+                height = sprite.m_Rect?.height ?? 0
+            },
+            offset = new[] { sprite.m_Offset.X, sprite.m_Offset.Y },
+            pivot = new[] { sprite.m_Pivot.X, sprite.m_Pivot.Y },
+            border = new[] { sprite.m_Border.X, sprite.m_Border.Y, sprite.m_Border.Z, sprite.m_Border.W },
+            pixelsToUnits = sprite.m_PixelsToUnits,
+            isPolygon = sprite.m_IsPolygon,
+            atlasTags = sprite.m_AtlasTags,
+            spriteAtlas = sprite.m_SpriteAtlas?.Name,
+            texture = sprite.m_RD?.texture?.Name,
+            alphaTexture = sprite.m_RD?.alphaTexture?.Name,
+            textureRect = sprite.m_RD?.textureRect is { } rect
+                ? new { x = rect.x, y = rect.y, width = rect.width, height = rect.height }
+                : null,
+            packingRotation = sprite.m_RD?.settingsRaw?.packingRotation.ToString(),
+            packingMode = sprite.m_RD?.settingsRaw?.packingMode.ToString(),
+            meshType = sprite.m_RD?.settingsRaw?.meshType.ToString(),
+            secondaryTextures = sprite.m_RD?.secondaryTextures?.Select(item => new
+            {
+                name = item.name,
+                texture = item.texture?.Name
+            })
+        };
     }
 
     private static object BuildMeshInfo(AssetStudio.Mesh mesh)
