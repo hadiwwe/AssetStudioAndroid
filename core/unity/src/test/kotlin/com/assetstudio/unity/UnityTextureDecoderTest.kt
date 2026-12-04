@@ -155,6 +155,43 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun decodesEtc2Rgba8AlphaBlockWithEacModifiers() {
+        // Base alpha 128, multiplier 2, table 0, selector 0 => 128 + (-3 * 2).
+        val block = byteArrayOf(128.toByte(), 0x20, 0, 0, 0, 0, 0, 0)
+        val alpha = UnityTextureDecoder.decodeEacAlphaBlock(block, 0)
+        assertEquals(16, alpha.size)
+        assertEquals(122, alpha[0])
+        assertEquals(122, alpha[15])
+    }
+
+    @Test
+    fun zeroEtc2Rgba8AlphaMultiplierKeepsBaseValue() {
+        // With multiplier zero, RGBA8 alpha is the base codeword unchanged.
+        val block = byteArrayOf(173.toByte(), 0x0f, 0, 0, 0, 0, 0, 0)
+        val alpha = UnityTextureDecoder.decodeEacAlphaBlock(block, 0)
+        assertEquals(List(16) { 173 }, alpha.toList())
+    }
+
+    @Test
+    fun convertsEtc2Rgba8TexturePayloadToPng() {
+        val payload = ByteArray(16)
+        payload[0] = 128.toByte()
+        payload[1] = 0x20
+        val png = assertNotNull(
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 47),
+                payload
+            )
+        )
+        assertContentEquals(
+            byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
+            png.copyOfRange(0, 8)
+        )
+        assertEquals(4, readInt(png, 16))
+        assertEquals(4, readInt(png, 20))
+    }
+
+    @Test
     fun rejectsTexturesAboveMobilePixelLimitBeforeAllocating() {
         assertEquals(
             null,
