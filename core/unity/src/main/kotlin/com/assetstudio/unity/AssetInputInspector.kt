@@ -7,7 +7,7 @@ object AssetInputInspector {
     fun inspect(displayName: String, input: InputStream): UnityInspection = when {
         displayName.endsWith(".apk", true) ->
             ApkInspector.inspect(input).let { UnityInspection.Apk(it.sampleEntries, it.entryCount, it.unityCandidates) }
-        displayName.endsWith(".zip", true) ->
+        displayName.endsWith(".zip", true) || displayName.endsWith(".obb", true) ->
             UnityInspection.Zip(ZipInspector.inspect(input))
         displayName.endsWith(".bundle", true) || displayName.endsWith(".ab", true) ||
             displayName.endsWith(".assetbundle", true) ->
