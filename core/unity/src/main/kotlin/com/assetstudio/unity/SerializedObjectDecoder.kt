@@ -10,7 +10,7 @@ data class TextAssetPreview(
 
 /** Small TypeTree-driven decoder for Unity TextAsset objects. */
 object SerializedObjectDecoder {
-    private const val MAX_TEXT_ASSET_BYTES = 128 * 1024 * 1024
+    private const val MAX_TEXT_ASSET_BYTES = 16 * 1024 * 1024
     private const val MAX_ARRAY_ITEMS = 1_000_000
     private const val ALIGN_BYTES = 0x4000
 
