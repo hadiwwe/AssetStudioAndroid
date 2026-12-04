@@ -20,9 +20,13 @@ object AssetInputInspector {
             val signature = ByteArray(7)
             val count = buffered.read(signature)
             buffered.reset()
-            if (count == 7 && signature.toString(Charsets.US_ASCII) == "UnityFS")
+            if (count == 7 && signature.toString(Charsets.US_ASCII) == "UnityFS") {
                 UnityInspection.UnityFs(UnityFsReader.read(buffered))
-            else UnityInspection.Unknown("فرمت پشتیبانی‌نشده یا امضای Unity شناسایی نشد.")
+            } else {
+                val serialized = runCatching { SerializedFileReader.read(buffered) }.getOrNull()
+                if (serialized?.metadataParsed == true) UnityInspection.Serialized(serialized)
+                else UnityInspection.Unknown("فرمت پشتیبانی‌نشده یا امضای Unity شناسایی نشد.")
+            }
         }
     }
 }
