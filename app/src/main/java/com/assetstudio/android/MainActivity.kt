@@ -1,6 +1,7 @@
 package com.assetstudio.android
 
 import android.net.Uri
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -9,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +18,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.assetstudio.unity.*
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +44,7 @@ private data class PendingSerializedExport(
 private data class PendingArchiveExport(val uri: Uri?, val sourceBytes: ByteArray?, val entryName: String)
 private data class PendingRawExport(val uri: Uri?, val sourceBytes: ByteArray?, val fileName: String)
 private data class PendingMediaExport(val fileName: String, val bytes: ByteArray, val format: String)
+private data class MediaImagePreview(val name: String, val image: ImageBitmap, val format: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +65,7 @@ private fun AssetStudioApp() {
     var pendingTextSave by remember { mutableStateOf<TextAssetPreview?>(null) }
     var selectedAssetDetails by remember { mutableStateOf<UnityAssetDetails?>(null) }
     var objectFieldsPreview by remember { mutableStateOf<SerializedObjectFieldsPreview?>(null) }
+    var mediaImagePreview by remember { mutableStateOf<MediaImagePreview?>(null) }
     var pendingMediaExport by remember { mutableStateOf<PendingMediaExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
@@ -587,13 +594,29 @@ private fun AssetStudioApp() {
                                                                     val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
                                                                         ?: context.contentResolver.openInputStream(sourceUri!!)
                                                                         ?: error("Cannot open SerializedFile")
-                                                                    source.use {
+                                                                    val extracted = source.use {
                                                                         SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
                                                                     }
+                                                                    val format = extracted.first
+                                                                    val bytes = extracted.second
+                                                                    val bitmap = if (resolvedClassId == 28 &&
+                                                                        format in setOf("PNG", "JPEG", "WebP") &&
+                                                                        bytes.size <= 32 * 1024 * 1024) {
+                                                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                                                        if (bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                                                                            bounds.outWidth.toLong() * bounds.outHeight <= 32_000_000L) {
+                                                                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                                                        } else null
+                                                                    } else null
+                                                                    Triple(format, bytes, bitmap)
                                                                 }
                                                             }
                                                             result.fold(
-                                                                { (format, bytes) ->
+                                                                { (format, bytes, bitmap) ->
+                                                                    if (bitmap != null) {
+                                                                        mediaImagePreview = MediaImagePreview("Texture2D • Path ID ${obj.pathId}", bitmap, format)
+                                                                    }
                                                                     val extension = when (format) {
                                                                         "PNG" -> "png"; "JPEG" -> "jpg"; "WebP" -> "webp"
                                                                         "Ogg" -> "ogg"; "WAV" -> "wav"; "MP3" -> "mp3"; "FLAC" -> "flac"
@@ -670,6 +693,24 @@ private fun AssetStudioApp() {
                         ) { Text("استخراج فایل اصلی") }
                     }
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
+                }
+                mediaImagePreview?.let { preview ->
+                    AlertDialog(
+                        onDismissRequest = { mediaImagePreview = null },
+                        title = { Text(preview.name) },
+                        text = {
+                            Column(Modifier.heightIn(max = 420.dp)) {
+                                Text("فرمت: ${preview.format}")
+                                Image(
+                                    bitmap = preview.image,
+                                    contentDescription = preview.name,
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { mediaImagePreview = null }) { Text("بستن") } }
+                    )
                 }
                 objectFieldsPreview?.let { preview ->
                     AlertDialog(
