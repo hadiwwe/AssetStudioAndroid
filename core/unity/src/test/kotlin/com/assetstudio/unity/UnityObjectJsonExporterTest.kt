@@ -19,6 +19,6 @@ class UnityObjectJsonExporterTest {
         assertContains(json, "\"class\": \"Material\"")
         assertContains(json, "\"m_Name\": \"Material \\\"Demo\\\"\"")
         assertContains(json, "\"m_Enabled\": true")
-        assertContains(json, "\"\\$binary\": true, \"length\": 4")
+        assertContains(json, "\"\$binary\": true, \"length\": 4")
     }
 }
