@@ -108,12 +108,10 @@ private fun AssetStudioApp() {
                                 childrenUri,
                                 arrayOf(
                                     DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                                     DocumentsContract.Document.COLUMN_MIME_TYPE
                                 ), null, null, null
                             )?.use { cursor ->
                                 val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                                 val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
                                 while (cursor.moveToNext() && visited < 50000 && found.size < 20000) {
                                     visited++
