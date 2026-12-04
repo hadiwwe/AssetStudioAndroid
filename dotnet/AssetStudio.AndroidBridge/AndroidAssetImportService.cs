@@ -202,6 +202,54 @@ public sealed class AndroidAssetSession : IDisposable
     public IReadOnlyList<AndroidAssetFileSummary> Files { get; }
     public int TotalObjectCount => Files.Sum(file => file.ObjectCount);
 
+    public IReadOnlyList<AndroidAssetObjectSummary> GetObjectSummaries()
+    {
+        ThrowIfDisposed();
+
+        return Manager.assetsFileList
+            .SelectMany(file => file.Objects.Select(assetObject =>
+                new AndroidAssetObjectSummary(
+                    file.fileName,
+                    assetObject.m_PathID,
+                    assetObject.type.ToString(),
+                    string.IsNullOrWhiteSpace(assetObject.Name) ? assetObject.type.ToString() : assetObject.Name,
+                    assetObject.byteSize)))
+            .OrderBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.PathId)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Writes a selected object's payload. TextAsset exports its script bytes;
+    /// other object types export their original serialized object bytes.
+    /// </summary>
+    public void WriteObjectPayload(string fileName, long pathId, Stream destination)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentNullException.ThrowIfNull(destination);
+        ThrowIfDisposed();
+
+        var sourceFile = Manager.assetsFileList.FirstOrDefault(file =>
+            string.Equals(file.fileName, fileName, StringComparison.Ordinal));
+        var assetObject = sourceFile?.Objects.FirstOrDefault(item => item.m_PathID == pathId);
+
+        if (assetObject is null)
+        {
+            throw new KeyNotFoundException($"Unity object {pathId} was not found in {fileName}.");
+        }
+
+        byte[] payload = assetObject is AssetStudio.TextAsset textAsset
+            ? textAsset.m_Script
+            : assetObject.GetRawData();
+
+        destination.Write(payload, 0, payload.Length);
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -225,3 +273,14 @@ public sealed record AndroidAssetFileSummary(
     string FileName,
     int ObjectCount,
     string UnityVersion);
+
+public sealed record AndroidAssetObjectSummary(
+    string FileName,
+    long PathId,
+    string TypeName,
+    string Name,
+    uint ByteSize)
+{
+    public string DisplayLabel =>
+        $"{Name}  [{TypeName}]  •  {ByteSize:N0} B  •  PathID {PathId}";
+}
