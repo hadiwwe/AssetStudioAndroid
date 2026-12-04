@@ -30,7 +30,7 @@ object UnityObjectJsonExporter {
             is Float -> if (value.isFinite()) out.append(value) else out.append("null")
             is Double -> if (value.isFinite()) out.append(value) else out.append("null")
             is ByteArray -> {
-                out.append("{\"$binary\": true, \"length\": ").append(value.size).append('}')
+                out.append("{\"\\$binary\": true, \"length\": ").append(value.size).append('}')
             }
             is Map<*, *> -> {
                 out.append('{')
