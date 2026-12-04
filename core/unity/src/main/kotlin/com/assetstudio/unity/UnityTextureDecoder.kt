@@ -64,8 +64,8 @@ object UnityTextureDecoder {
         require(offset >= 0 && offset + 8 <= data.size) { "Truncated ETC1 block" }
         val high = u32be(data, offset)
         val low = u32be(data, offset + 4)
-        val differential = ((high ushr 7) and 1L) != 0L
-        val flip = ((high ushr 6) and 1L) != 0L
+        val differential = ((high ushr 1) and 1L) != 0L
+        val flip = (high and 1L) != 0L
 
         val bases = Array(2) { IntArray(3) }
         if (differential) {
@@ -101,8 +101,8 @@ object UnityTextureDecoder {
             33, 106, -33, -106,
             47, 183, -47, -183
         )
-        val table0 = ((high ushr 3) and 7).toInt()
-        val table1 = (high and 7).toInt()
+        val table0 = ((high ushr 5) and 7).toInt()
+        val table1 = ((high ushr 2) and 7).toInt()
         return Array(16) { pixel ->
             val x = pixel % 4
             val y = pixel / 4
