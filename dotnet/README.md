@@ -73,3 +73,6 @@ dotnet build dotnet/AssetStudio.AndroidApp/AssetStudio.AndroidApp.csproj --confi
 
 The app project explicitly disables Android package generation for this
 development build. No APK or AAB is produced by this workflow.
+
+
+APK packaging note: the CI workflow applies Android signing explicitly with `apksigner` and verifies the signature before publishing the artifact.
