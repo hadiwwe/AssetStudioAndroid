@@ -1,4 +1,4 @@
-name: .NET Android Bridge
+name: .NET Android Host
 
 on:
   push:
@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  build-android-bridge:
+  build-android-host:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout with pinned upstream AssetStudio source
@@ -35,5 +35,5 @@ jobs:
       - name: Install .NET for Android workload
         run: dotnet workload install android
 
-      - name: Build C# parser and Android bridge (no APK)
-        run: dotnet build dotnet/AssetStudio.AndroidBridge/AssetStudio.AndroidBridge.csproj --configuration Release
+      - name: Compile C# parser and Android host (no APK)
+        run: dotnet build dotnet/AssetStudio.AndroidApp/AssetStudio.AndroidApp.csproj --configuration Release -p:AndroidBuildApplicationPackage=false
