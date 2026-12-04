@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/dotnet-android-apk.yml"
+      - "dotnet/README.md"
 
 permissions:
   contents: read
