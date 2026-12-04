@@ -9,6 +9,12 @@ object ArchiveEntryExtractor {
     private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
     private const val MAX_ENTRIES = 100_000
 
+    fun readEntry(input: InputStream, entryName: String): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        copyEntry(input, entryName, output)
+        return output.toByteArray()
+    }
+
     fun copyEntry(input: InputStream, entryName: String, output: OutputStream): Long {
         require(entryName.isNotBlank()) { "Archive entry name is empty" }
         ZipInputStream(input.buffered()).use { zip ->
