@@ -337,18 +337,15 @@ public sealed class AndroidAssetSession : IDisposable
     {
         ThrowIfDisposed();
         var assetObject = FindObject(fileName, pathId);
-        var texture = assetObject switch
+        return assetObject switch
         {
-            AssetStudio.Texture2D directTexture => directTexture,
-            AssetStudio.Sprite sprite when sprite.m_RD?.texture?.TryGet(out var resolvedTexture) == true
-                => resolvedTexture,
-            AssetStudio.Sprite => throw new NotSupportedException(
-                "This Sprite has no resolvable Texture2D reference. Import its atlas or external texture file too."),
+            AssetStudio.Texture2D texture =>
+                AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
+            AssetStudio.Sprite sprite =>
+                AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodeSpritePng(sprite),
             _ => throw new InvalidOperationException(
                 "The selected Unity object is neither Texture2D nor Sprite.")
         };
-
-        return AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture);
     }
 
     public string GetObjectExportFileName(AndroidAssetObjectSummary item)
@@ -652,16 +649,8 @@ public sealed class AndroidAssetSession : IDisposable
         return info;
     }
 
-    private static byte[] GetSpritePng(AssetStudio.Sprite sprite)
-    {
-        if (sprite.m_RD?.texture?.TryGet(out var texture) != true)
-        {
-            throw new NotSupportedException(
-                "This Sprite has no resolvable Texture2D reference. Import its atlas or external texture file too.");
-        }
-
-        return AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture);
-    }
+    private static byte[] GetSpritePng(AssetStudio.Sprite sprite) =>
+        AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodeSpritePng(sprite);
 
     private static string EncodeMeshObj(AssetStudio.Mesh mesh)
     {
