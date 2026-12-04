@@ -8,6 +8,7 @@ package com.assetstudio.unity
  * Unsupported layouts fail explicitly instead of producing a misleading mesh.
  */
 object MeshObjExporter {
+    private const val MAX_OBJ_CHARS = 64 * 1024 * 1024
     private data class Channel(
         val attribute: Int,
         val stream: Int,
@@ -36,7 +37,7 @@ object MeshObjExporter {
         val vertexCount = vertexData.intValue("m_VertexCount")
             ?: fields.intValue("m_VertexCount")
             ?: error("Mesh vertex count is missing")
-        require(vertexCount in 1..500_000) { "Unsupported vertex count: $vertexCount" }
+        require(vertexCount in 1..250_000) { "Unsupported vertex count: $vertexCount" }
 
         val rawVertexData = vertexData.byteArrayValue("m_DataSize")
             ?: vertexData.byteArrayValue("data")
@@ -114,7 +115,7 @@ object MeshObjExporter {
             listOf(SubMesh(0, indexBuffer.size / indexBytes, 0, 0))
         }
 
-        val out = StringBuilder(minOf(vertexCount * 32, 16 * 1024 * 1024))
+        val out = StringBuilder(minOf(vertexCount * 24, 2 * 1024 * 1024))
         out.append("# Exported by AssetStudioAndroid\n")
         out.append("# vertices: ").append(vertexCount).append('\n')
         positions.forEach { p ->
@@ -156,11 +157,15 @@ object MeshObjExporter {
                 appendFaceVertex(out, c, uv != null, normal != null)
                 out.append('\n')
                 faceCount++
-                require(faceCount <= 1_000_000) { "Mesh has too many faces for safe OBJ export" }
+                require(faceCount <= 500_000) { "Mesh has too many faces for safe OBJ export" }
+                if (faceCount % 4096 == 0) {
+                    require(out.length <= MAX_OBJ_CHARS) { "OBJ output exceeds the safe size limit" }
+                }
                 i += 3
             }
         }
         require(faceCount > 0) { "Mesh contains no triangle faces" }
+        require(out.length <= MAX_OBJ_CHARS) { "OBJ output exceeds the safe size limit" }
         return out.toString()
     }
 
