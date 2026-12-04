@@ -261,7 +261,7 @@ object MeshObjExporter {
     private fun Float.objNumber(): String = if (isFinite()) toString() else "0"
 
     private fun Map<*, *>.mapValue(key: String): Map<*, *>? = this[key] as? Map<*, *>
-    private fun Map<*, *>.listValue(key: String): List<*> = this[key] as? List<*> ?: emptyList()
+    private fun Map<*, *>.listValue(key: String): List<*> = entries.firstOrNull { it.key == key }?.value as? List<*> ?: emptyList<Any?>()
     private fun Map<*, *>.byteArrayValue(key: String): ByteArray? = this[key] as? ByteArray
     private fun Map<*, *>.intValue(key: String): Int? = when (val value = this[key]) {
         is Int -> value
