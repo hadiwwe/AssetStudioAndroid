@@ -4,7 +4,7 @@ import net.jpountz.lz4.LZ4Factory
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-/** Initial UnityFS parser: supports no compression and LZ4/LZ4HC block data. */
+/** UnityFS parser with no-compression, LZ4/LZ4HC and LZMA block decoding. */
 object UnityFsReader {
     private const val MAX_INPUT_BYTES=536870912
     private const val MAX_BLOCK_BYTES=268435456
