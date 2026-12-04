@@ -42,7 +42,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
-          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
-      - name: Run Unity core unit tests (no APK)
-        run: gradle :core:unity:test --stacktrace
+      - name: Compile ASTC native decoder and run Unity core tests (no APK)
+        run: gradle :app:externalNativeBuildDebug :core:unity:test --stacktrace
