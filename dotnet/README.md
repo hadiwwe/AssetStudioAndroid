@@ -37,11 +37,13 @@ inspection rather than reconstruction of compressed muscle data into a playable
 animation.
 
 AudioClip payloads are exported in their matching encoded format where known.
-PCM and other raw codecs are not transcoded to WAV. Mesh objects are exported
+Valid PCM streams with supported channel/sample-rate/bit-depth metadata are
+wrapped in a standard WAV container; malformed PCM frames are rejected rather
+than mislabeled. Other compressed codecs remain in their original encoded form. Mesh objects are exported
 as OBJ with vertex positions, UV0, normals, validated triangle indices, and
-separate OBJ groups for decoded Unity submeshes. Mesh inspection JSON reports
-vertex/channel counts, submesh ranges/topology, skinning, and blend-shape
-metadata. Invalid or incomplete geometry is reported instead of silently
+separate OBJ groups for decoded Unity submeshes. Mesh inspection JSON reports all eight UV channel sizes, submesh ranges and
+topology, bone-name hashes, bind poses, per-vertex skin weights, and blend-shape
+channels, frames, full weights, and delta vertices. Invalid or incomplete geometry is reported instead of silently
 producing an empty model. AudioClip inspection JSON reports duration, sample
 rate, channels, bit depth, codec, source range, and loading flags. Texture2D
 inspection reports dimensions, format, mip settings, streaming-resource range,
