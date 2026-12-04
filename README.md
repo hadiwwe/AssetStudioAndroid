@@ -29,7 +29,7 @@ This is an incremental Android implementation, not yet feature parity with deskt
 - Files built with stripped TypeTrees can show object records, but generic object decoding requires matching type information.
 - Texture2D embedded image bytes can be extracted and PNG/JPEG/WebP payloads previewed; GPU-compressed formats (DXT, ETC, ASTC) still need pixel decoders and Sprite-to-Texture2D pointer following is not implemented.
 - AudioClip embedded byte payloads can be extracted, but Unity codec/container decompression and playback-ready conversion are not implemented yet.
-- Mesh objects expose decoded TypeTree field values and raw export; vertex/index buffer interpretation and OBJ/GLTF export are not implemented yet.
+- Mesh objects support an initial Wavefront OBJ exporter for triangle submeshes with interleaved VertexData streams, Float32/Float16 and common normalized/integer formats, 16/32-bit indices, positions, normals and UV0. Unsupported layouts/topologies fail explicitly; material assignment, skinning, blend shapes and GLTF are not implemented.
 - Material, Shader and MonoBehaviour expose decoded TypeTree field values where the schema is supported; complete Unity-specific property, shader-program and script-type interpretation is still pending.
 - External References are parsed and displayed, but cross-file GUID/path resolution, PPtr traversal, dependency graph visualization and SerializeReference registries are not implemented yet.
 - Legacy UnityWeb/UnityRaw containers are not supported.
