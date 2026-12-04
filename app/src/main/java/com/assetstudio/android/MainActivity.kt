@@ -800,18 +800,25 @@ private fun AssetStudioApp() {
                                                                         context, files, sourceBytes, sourceUri, h, obj, typeInfo!!
                                                                     )
                                                                     require(resolved.format == "Unity raw/compressed data") {
-                                                                        "Mipmap batch export currently supports Unity block-compressed payloads, not already encoded images"
+                                                                        "Mipmap export requires raw Unity texture block data"
                                                                     }
-                                                                    UnityTextureDecoder.decodeMipmapsToZip(resolved.fields, resolved.bytes)
-                                                                        ?: error("Mipmaps are unavailable, unsupported, or exceed the safe export limits")
+                                                                    if (AstcTextureExporter.isAstcTexture(resolved.fields)) {
+                                                                        AstcTextureExporter.mipmapsToZip(resolved.fields, resolved.bytes)
+                                                                            ?: error("ASTC mipmaps are unavailable, truncated, or exceed safe export limits")
+                                                                    } else {
+                                                                        UnityTextureDecoder.decodeMipmapsToZip(resolved.fields, resolved.bytes)
+                                                                            ?: error("PNG mipmaps are unavailable, unsupported, or exceed safe export limits")
+                                                                    }
                                                                 }
                                                             }
                                                             result.fold(
                                                                 { zipBytes ->
+                                                                    val astc = typeInfo?.typeTree?.isNotEmpty() == true
+                                                                    val mipLabel = if (astc) "ZIP • ASTC mipmaps" else "ZIP • PNG mipmaps"
                                                                     pendingMediaExport = PendingMediaExport(
-                                                                        "asset_${obj.pathId}_mipmaps.zip", zipBytes, "ZIP • PNG mipmaps"
+                                                                        "asset_${obj.pathId}_mipmaps.zip", zipBytes, mipLabel
                                                                     )
-                                                                    status = "تمام سطوح Mipmap به PNG تبدیل شدند؛ آمادهٔ ذخیره ZIP است."
+                                                                    status = "سطوح Mipmap استخراج شدند؛ فایل ZIP آمادهٔ ذخیره است."
                                                                     mediaExporter.launch(pendingMediaExport!!.fileName)
                                                                 },
                                                                 { status = "استخراج Mipmap انجام نشد: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
@@ -834,9 +841,17 @@ private fun AssetStudioApp() {
                                                                     var format = resolved.format
                                                                     var bytes = resolved.bytes
                                                                     if (resolvedClassId == 28 && format == "Unity raw/compressed data") {
-                                                                        UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
-                                                                            bytes = png
-                                                                            format = "PNG"
+                                                                        if (AstcTextureExporter.isAstcTexture(resolved.fields)) {
+                                                                            bytes = AstcTextureExporter.createFromUnityTexture(resolved.fields, bytes)
+                                                                                ?: error("ASTC payload is truncated or its dimensions are invalid")
+                                                                            format = AstcTextureExporter.formatLabel(
+                                                                                resolved.fields["m_TextureFormat"]?.toString()?.toIntOrNull() ?: -1
+                                                                            ) ?: "ASTC"
+                                                                        } else {
+                                                                            UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
+                                                                                bytes = png
+                                                                                format = "PNG"
+                                                                            }
                                                                         }
                                                                     }
                                                                     val bitmap = if (resolvedClassId == 28 &&
@@ -860,7 +875,7 @@ private fun AssetStudioApp() {
                                                                     val extension = when (format) {
                                                                         "PNG" -> "png"; "JPEG" -> "jpg"; "WebP" -> "webp"
                                                                         "Ogg" -> "ogg"; "WAV" -> "wav"; "MP3" -> "mp3"; "FLAC" -> "flac"
-                                                                        "DDS" -> "dds"; else -> "bin"
+                                                                        "DDS" -> "dds"; else -> if (format.startsWith("ASTC")) "astc" else "bin"
                                                                     }
                                                                     pendingMediaExport = PendingMediaExport(
                                                                         "asset_${obj.pathId}_${if (resolvedClassId == 83) "audio" else "texture"}.$extension",
