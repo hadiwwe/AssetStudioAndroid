@@ -86,7 +86,7 @@ public sealed class MainActivity : Activity
 
             _selectedObject = _objects[args.Position];
             _exportButton.Enabled = true;
-            _previewButton.Enabled = _selectedObject.TypeName == "Texture2D";
+            _previewButton.Enabled = _selectedObject.TypeName is "Texture2D" or "Sprite";
             _status.Text = $"Selected: {_selectedObject.Name} ({_selectedObject.TypeName})";
         };
 
@@ -200,7 +200,7 @@ public sealed class MainActivity : Activity
     private async Task PreviewSelectedTexture()
     {
         if (_selectedObject is null || _session is null ||
-            _selectedObject.TypeName != "Texture2D")
+            _selectedObject.TypeName is not ("Texture2D" or "Sprite"))
         {
             return;
         }
@@ -240,7 +240,7 @@ public sealed class MainActivity : Activity
         }
         finally
         {
-            _previewButton.Enabled = _selectedObject?.TypeName == "Texture2D";
+            _previewButton.Enabled = _selectedObject?.TypeName is "Texture2D" or "Sprite";
         }
     }
 
