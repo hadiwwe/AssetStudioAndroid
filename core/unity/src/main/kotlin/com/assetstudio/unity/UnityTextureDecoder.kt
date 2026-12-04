@@ -32,7 +32,7 @@ object UnityTextureDecoder {
             for (bx in 0 until blocksX) {
                 val colorsOffset = offset + if (format == 12) 8 else 0
                 val colors = when (format) {
-                    34 -> decodeEtc1Block(payload, offset)
+                    34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
                 val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
