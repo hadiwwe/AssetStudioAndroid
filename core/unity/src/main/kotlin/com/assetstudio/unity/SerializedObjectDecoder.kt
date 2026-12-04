@@ -78,13 +78,13 @@ object SerializedObjectDecoder {
             UnityAssetKind.AUDIO -> listOf("m_AudioData", "m_AudioDataRaw", "audio data")
             else -> listOf("m_ImageData", "image data", "m_TextureData")
         }
-        val payload = names.firstNotNullOfOrNull { findField(preview.fields, it) as? ByteArray }
+        val namedPayload = names.firstNotNullOfOrNull { findField(preview.fields, it) as? ByteArray }
             ?.takeIf { it.isNotEmpty() }
-            ?: findFirstByteArray(preview.fields)?.takeIf { it.isNotEmpty() }
-        if (payload == null) {
-            if (findStreamedResource(preview.fields) != null) return "Unity streamed resource" to ByteArray(0)
-            error("No inline media payload or streamed-resource reference was found in the TypeTree data")
+        if (namedPayload == null && findStreamedResource(preview.fields) != null) {
+            return "Unity streamed resource" to ByteArray(0)
         }
+        val payload = namedPayload ?: findFirstByteArray(preview.fields)?.takeIf { it.isNotEmpty() }
+            ?: error("No inline media payload or streamed-resource reference was found in the TypeTree data")
         val format = UnityAssetFeatureSupport.detectPayloadFormat(payload) ?: "Unity raw/compressed data"
         return format to payload
     }
