@@ -24,8 +24,8 @@ object AnimationClipExporter {
         val curves = LinkedHashMap<String, Any?>()
         var totalCurves = 0
         curveFamilies.forEach { (family, aliases) ->
-            val records = aliases.firstNotNullOfOrNull { findNamedValue(fields, it)?.asListOrNull() }
-                ?: emptyList()
+            val records: List<*> = aliases.firstNotNullOfOrNull { findNamedValue(fields, it)?.asListOrNull() }
+                ?: emptyList<Any?>()
             require(records.size <= MAX_CURVES_PER_FAMILY) { "Animation clip contains too many $family curves" }
             totalCurves += records.size
             curves[family] = records.mapIndexed { index, record -> normalizeCurve(record, index) }
