@@ -149,7 +149,7 @@ object SerializedObjectDecoder {
             }
             "Array" -> {
                 val count = cursor.i32()
-                require(count in 0..MAX_ARRAY_ITEMS) { "Invalid serialized array length" }
+                require(count in 0..MAX_BINARY_FIELD_BYTES) { "Invalid serialized array length" }
                 val dataNode = node.children.firstOrNull { it.info.fieldName == "data" }
                     ?: node.children.lastOrNull()
                     ?: error("Array TypeTree has no data node")
