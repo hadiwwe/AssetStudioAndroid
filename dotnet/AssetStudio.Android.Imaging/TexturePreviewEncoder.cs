@@ -1,12 +1,10 @@
+using Android.Graphics;
 using AssetStudio;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
 
 namespace AssetStudio.Android.Imaging;
 
 /// <summary>
-/// Reuses upstream AssetStudio texture decoding without its Windows-only
-/// utility host, FBX wrapper, or Windows native decoder package.
+/// Encodes Unity textures through Android's native bitmap PNG encoder.
 /// </summary>
 public static class TexturePreviewEncoder
 {
@@ -19,12 +17,16 @@ public static class TexturePreviewEncoder
                 $"Texture dimensions are invalid: {texture.m_Width}x{texture.m_Height}.");
         }
 
-        using var image = texture.ConvertToImage(flipVertically)
+        using var bitmap = texture.ConvertToBitmap(flipVertically)
             ?? throw new NotSupportedException(
                 $"Texture format {texture.m_TextureFormat} could not be decoded.");
 
         using var output = new MemoryStream();
-        image.Save(output, new PngEncoder());
+        if (!bitmap.Compress(Bitmap.CompressFormat.Png, 100, output))
+        {
+            throw new IOException("Android failed to encode the texture as PNG.");
+        }
+
         return output.ToArray();
     }
 }
