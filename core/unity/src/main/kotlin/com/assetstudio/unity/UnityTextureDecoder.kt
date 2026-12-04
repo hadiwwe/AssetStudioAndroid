@@ -192,7 +192,7 @@ object UnityTextureDecoder {
         val packed1 = (c1[0] shl 16) or (c1[1] shl 8) or c1[2]
         val packed2 = (c2[0] shl 16) or (c2[1] shl 8) or c2[2]
         val distanceIndex = (((b3 ushr 2) and 1) shl 2) or
-            ((b3 and 1) shl 1) or if (packed1 >= packed2) 1 else 0
+            ((b3 and 1) shl 1) or (if (packed1 >= packed2) 1 else 0)
         val distance = intArrayOf(3, 6, 11, 16, 23, 32, 41, 64)[distanceIndex]
         val palette = arrayOf(
             IntArray(3) { (c1[it] + distance).coerceIn(0, 255) },
