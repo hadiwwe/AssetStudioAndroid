@@ -77,6 +77,23 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun rejectsEtc2DifferentialOverflowInsteadOfTreatingItAsEtc1() {
+        // Red base is 31 and positive delta is +1, an ETC2 overflow mode, not ETC1.
+        val high = (31L shl 27) or (1L shl 24) or (1L shl 1)
+        val block = byteArrayOf(
+            (high ushr 24).toByte(), (high ushr 16).toByte(),
+            (high ushr 8).toByte(), high.toByte(), 0, 0, 0, 0
+        )
+        assertEquals(
+            null,
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 34),
+                block
+            )
+        )
+    }
+
+    @Test
     fun rejectsUnsupportedFormatsAndTruncatedBlocks() {
         assertEquals(
             null,
