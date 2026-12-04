@@ -17,8 +17,8 @@ object UnityTextureDecoder {
         val format = fields.intField("m_TextureFormat") ?: return null
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blockBytes = when (format) {
-            10 -> 8   // DXT1 / BC1
-            12 -> 16  // DXT5 / BC3
+            10, 34 -> 8  // DXT1 / BC1, ETC1 RGB
+            12 -> 16     // DXT5 / BC3
             else -> return null
         }
         val blocksX = (width + 3) / 4
@@ -31,7 +31,10 @@ object UnityTextureDecoder {
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
                 val colorsOffset = offset + if (format == 12) 8 else 0
-                val colors = decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
+                val colors = when (format) {
+                    34 -> decodeEtc1Block(payload, offset)
+                    else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
+                }
                 val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
                 for (py in 0 until 4) {
                     for (px in 0 until 4) {
@@ -52,6 +55,77 @@ object UnityTextureDecoder {
         }
         return encodePng(width, height, rgba)
     }
+
+    /**
+     * ETC1 stores a 4x4 RGB block as two big-endian 32-bit words.
+     * The differential overflow modes belong to ETC2 and are intentionally not guessed here.
+     */
+    internal fun decodeEtc1Block(data: ByteArray, offset: Int): Array<IntArray> {
+        require(offset >= 0 && offset + 8 <= data.size) { "Truncated ETC1 block" }
+        val high = u32be(data, offset)
+        val low = u32be(data, offset + 4)
+        val differential = ((high ushr 7) and 1L) != 0L
+        val flip = ((high ushr 6) and 1L) != 0L
+
+        val bases = Array(2) { IntArray(3) }
+        if (differential) {
+            val r1 = ((high ushr 27) and 31).toInt()
+            val g1 = ((high ushr 19) and 31).toInt()
+            val b1 = ((high ushr 11) and 31).toInt()
+            val r2 = r1 + sign3(((high ushr 24) and 7).toInt())
+            val g2 = g1 + sign3(((high ushr 16) and 7).toInt())
+            val b2 = b1 + sign3(((high ushr 8) and 7).toInt())
+            require(r2 in 0..31 && g2 in 0..31 && b2 in 0..31) {
+                "ETC2 differential mode is not valid ETC1"
+            }
+            bases[0][0] = expand5(r1); bases[0][1] = expand5(g1); bases[0][2] = expand5(b1)
+            bases[1][0] = expand5(r2); bases[1][1] = expand5(g2); bases[1][2] = expand5(b2)
+        } else {
+            val r1 = ((high ushr 28) and 15).toInt()
+            val r2 = ((high ushr 24) and 15).toInt()
+            val g1 = ((high ushr 20) and 15).toInt()
+            val g2 = ((high ushr 16) and 15).toInt()
+            val b1 = ((high ushr 12) and 15).toInt()
+            val b2 = ((high ushr 8) and 15).toInt()
+            bases[0][0] = r1 * 17; bases[0][1] = g1 * 17; bases[0][2] = b1 * 17
+            bases[1][0] = r2 * 17; bases[1][1] = g2 * 17; bases[1][2] = b2 * 17
+        }
+
+        val tables = intArrayOf(
+            2, 8, -2, -8,
+            5, 17, -5, -17,
+            9, 29, -9, -29,
+            13, 42, -13, -42,
+            18, 60, -18, -60,
+            24, 80, -24, -80,
+            33, 106, -33, -106,
+            47, 183, -47, -183
+        )
+        val table0 = ((high ushr 3) and 7).toInt()
+        val table1 = (high and 7).toInt()
+        return Array(16) { pixel ->
+            val x = pixel % 4
+            val y = pixel / 4
+            val sub = if (flip) if (y < 2) 0 else 1 else if (x < 2) 0 else 1
+            val bitIndex = x * 4 + y
+            val msb = ((low ushr (bitIndex + 16)) and 1L).toInt()
+            val lsb = ((low ushr bitIndex) and 1L).toInt()
+            val selector = (msb shl 1) or lsb
+            val modifier = tables[(if (sub == 0) table0 else table1) * 4 + selector]
+            intArrayOf(
+                (bases[sub][0] + modifier).coerceIn(0, 255),
+                (bases[sub][1] + modifier).coerceIn(0, 255),
+                (bases[sub][2] + modifier).coerceIn(0, 255),
+                255
+            )
+        }
+    }
+
+    private fun sign3(value: Int): Int = if ((value and 4) != 0) value - 8 else value
+    private fun expand5(value: Int): Int = (value shl 3) or (value ushr 2)
+    private fun u32be(data: ByteArray, offset: Int): Long =
+        (u8(data, offset).toLong() shl 24) or (u8(data, offset + 1).toLong() shl 16) or
+            (u8(data, offset + 2).toLong() shl 8) or u8(data, offset + 3).toLong()
 
     private fun decodeColorBlock(data: ByteArray, offset: Int, forceFourColors: Boolean): Array<IntArray> {
         val c0 = u16(data, offset)
