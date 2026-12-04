@@ -1,4 +1,6 @@
 using Android.Content;
+using System.Globalization;
+using System.Text;
 using Android.Database;
 using Uri = Android.Net.Uri;
 using Android.Provider;
@@ -254,6 +256,8 @@ public sealed class AndroidAssetSession : IDisposable
         {
             AssetStudio.TextAsset textAsset => textAsset.m_Script,
             AssetStudio.Texture2D texture => AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
+            AssetStudio.Sprite sprite => GetSpritePng(sprite),
+            AssetStudio.Mesh mesh => Encoding.UTF8.GetBytes(EncodeMeshObj(mesh)),
             AssetStudio.AudioClip audioClip => audioClip.m_AudioData.GetData(),
             _ => assetObject.GetRawData()
         };
@@ -292,11 +296,135 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.Texture2D texture =>
                 $"{safeName}_{item.PathId}_{texture.m_Width}x{texture.m_Height}.png",
             AssetStudio.Sprite => $"{safeName}_{item.PathId}.png",
+            AssetStudio.Mesh => $"{safeName}_{item.PathId}.obj",
             AssetStudio.AudioClip audioClip =>
                 $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
             _ => $"{safeName}_{item.PathId}.bin"
         };
+    }
+
+    private static byte[] GetSpritePng(AssetStudio.Sprite sprite)
+    {
+        if (sprite.m_RD?.texture?.TryGet(out var texture) != true)
+        {
+            throw new NotSupportedException(
+                "This Sprite has no resolvable Texture2D reference. Import its atlas or external texture file too.");
+        }
+
+        return AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture);
+    }
+
+    private static string EncodeMeshObj(AssetStudio.Mesh mesh)
+    {
+        if (mesh.m_VertexCount <= 0 || mesh.m_Vertices is not { Length: >= 3 })
+        {
+            throw new NotSupportedException("This Mesh has no decoded vertex data.");
+        }
+
+        var vertexStride = mesh.m_Vertices.Length / mesh.m_VertexCount;
+        if (vertexStride < 3)
+        {
+            throw new InvalidDataException("Mesh vertex data has an invalid stride.");
+        }
+
+        var hasUv = mesh.m_UV0 is { Length: > 0 } &&
+            mesh.m_UV0.Length / mesh.m_VertexCount >= 2;
+        var uvStride = hasUv ? mesh.m_UV0.Length / mesh.m_VertexCount : 0;
+        var hasNormals = mesh.m_Normals is { Length: > 0 } &&
+            mesh.m_Normals.Length / mesh.m_VertexCount >= 3;
+        var normalStride = hasNormals ? mesh.m_Normals.Length / mesh.m_VertexCount : 0;
+
+        var builder = new StringBuilder(Math.Max(1024, mesh.m_VertexCount * 48));
+        builder.AppendLine("# Exported by AssetStudioAndroid");
+        builder.Append("o ").AppendLine(SanitizeObjName(mesh.m_Name));
+
+        for (var i = 0; i < mesh.m_VertexCount; i++)
+        {
+            var offset = i * vertexStride;
+            builder.Append("v ")
+                .Append(ObjFloat(mesh.m_Vertices[offset])).Append(' ')
+                .Append(ObjFloat(mesh.m_Vertices[offset + 1])).Append(' ')
+                .Append(ObjFloat(mesh.m_Vertices[offset + 2])).AppendLine();
+        }
+
+        if (hasUv)
+        {
+            for (var i = 0; i < mesh.m_VertexCount; i++)
+            {
+                var offset = i * uvStride;
+                builder.Append("vt ")
+                    .Append(ObjFloat(mesh.m_UV0[offset])).Append(' ')
+                    .Append(ObjFloat(mesh.m_UV0[offset + 1])).AppendLine();
+            }
+        }
+
+        if (hasNormals)
+        {
+            for (var i = 0; i < mesh.m_VertexCount; i++)
+            {
+                var offset = i * normalStride;
+                builder.Append("vn ")
+                    .Append(ObjFloat(mesh.m_Normals[offset])).Append(' ')
+                    .Append(ObjFloat(mesh.m_Normals[offset + 1])).Append(' ')
+                    .Append(ObjFloat(mesh.m_Normals[offset + 2])).AppendLine();
+            }
+        }
+
+        var indices = mesh.m_Indices;
+        if (indices is null || indices.Count < 3)
+        {
+            throw new NotSupportedException("This Mesh has no decoded triangle indices.");
+        }
+
+        for (var i = 0; i + 2 < indices.Count; i += 3)
+        {
+            var a = indices[i] + 1;
+            var b = indices[i + 1] + 1;
+            var c = indices[i + 2] + 1;
+            if (a > mesh.m_VertexCount || b > mesh.m_VertexCount || c > mesh.m_VertexCount)
+            {
+                continue;
+            }
+
+            builder.Append("f ");
+            AppendObjIndex(builder, a, hasUv, hasNormals);
+            builder.Append(' ');
+            AppendObjIndex(builder, b, hasUv, hasNormals);
+            builder.Append(' ');
+            AppendObjIndex(builder, c, hasUv, hasNormals);
+            builder.AppendLine();
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendObjIndex(StringBuilder builder, uint index, bool hasUv, bool hasNormals)
+    {
+        builder.Append(index);
+        if (hasUv || hasNormals)
+        {
+            builder.Append('/');
+            if (hasUv)
+            {
+                builder.Append(index);
+            }
+
+            if (hasNormals)
+            {
+                builder.Append('/').Append(index);
+            }
+        }
+    }
+
+    private static string ObjFloat(float value) =>
+        value.ToString("G9", CultureInfo.InvariantCulture);
+
+    private static string SanitizeObjName(string name)
+    {
+        var safe = new string((name ?? "Mesh").Select(c =>
+            char.IsLetterOrDigit(c) || c is '_' or '-' ? c : '_').ToArray());
+        return string.IsNullOrWhiteSpace(safe) ? "Mesh" : safe;
     }
 
     private AssetStudio.Object FindObject(string fileName, long pathId)
