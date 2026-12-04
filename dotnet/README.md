@@ -45,8 +45,11 @@ metadata. Invalid or incomplete geometry is reported instead of silently
 producing an empty model. AudioClip inspection JSON reports duration, sample
 rate, channels, bit depth, codec, source range, and loading flags. Texture2D
 inspection reports dimensions, format, mip settings, streaming-resource range,
-and sampler settings. Sprite inspection reports its rect, pivot, border,
-atlas/texture references, packing settings, and secondary textures. External-reference matching normalizes path separators and
+and sampler settings. Sprite preview/export crops the sprite's texture rectangle from its atlas rather
+than returning the full atlas. Unrotated sprites are supported; sprites packed
+with atlas rotation currently return a clear unsupported-format error instead
+of exporting a wrongly oriented crop. Sprite inspection reports its rect, pivot,
+border, atlas/texture references, packing settings, and secondary textures. External-reference matching normalizes path separators and
 compares imported basenames to reduce false unresolved-dependency reports.
 If an import fails partway through parsing, the partially initialized
 AssetStudio manager is cleared before staged cache files are removed.
