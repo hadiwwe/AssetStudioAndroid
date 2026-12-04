@@ -25,10 +25,16 @@ files. Dispose it after browsing/exporting to close readers and clear cache.
 
 The host supports multi-file import, an object list, type-specific export
 names, and Storage Access Framework output. Texture2D payloads are decoded
-using upstream AssetStudio conversion sources and encoded as PNG. The decoder
-is linked into the Android imaging project without the Windows utility host,
-FBX wrapper, or Windows native decoder package. Unsupported formats return a
-clear error instead of a misleading image.
+using upstream AssetStudio conversion sources and Android Bitmap PNG
+compression. The Android imaging project avoids the Windows utility host,
+FBX wrapper, Windows native decoder package, and external desktop imaging
+runtime. Unsupported formats return a clear error instead of a misleading image.
+
+AnimationClip objects expose structured JSON summaries for transform, rotation,
+scale, Euler, float, and object-reference curve groups, including paths,
+keyframe/sample counts, clip settings, and animation events. This is metadata
+inspection rather than reconstruction of compressed muscle data into a playable
+animation.
 
 AudioClip payloads are exported in their matching encoded format where known.
 PCM and other raw codecs are not transcoded to WAV. Mesh objects are exported
