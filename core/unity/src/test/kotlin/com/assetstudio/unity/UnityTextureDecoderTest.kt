@@ -94,6 +94,17 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun rejectsTexturesAboveMobilePixelLimitBeforeAllocating() {
+        assertEquals(
+            null,
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4096, "m_Height" to 4096, "m_TextureFormat" to 34),
+                ByteArray(8)
+            )
+        )
+    }
+
+    @Test
     fun rejectsUnsupportedFormatsAndTruncatedBlocks() {
         assertEquals(
             null,
