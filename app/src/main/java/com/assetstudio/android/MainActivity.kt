@@ -583,6 +583,36 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("VALUES") }
                                                 }
+                                                if (resolvedClassId == 43 && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    val decoded = source.use {
+                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                    MeshObjExporter.export(decoded.fields, h.endian == "Little endian")
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { objText ->
+                                                                    val bytes = objText.toByteArray(Charsets.UTF_8)
+                                                                    pendingMediaExport = PendingMediaExport("asset_${obj.pathId}_mesh.obj", bytes, "Wavefront OBJ")
+                                                                    status = "مدل Mesh به OBJ تبدیل شد؛ آمادهٔ ذخیره است."
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "تبدیل Mesh به OBJ انجام نشد: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("OBJ") }
+                                                }
                                                 if (resolvedClassId == 28 || resolvedClassId == 83) {
                                                     TextButton(enabled = !busy && typeInfo?.typeTree?.isNotEmpty() == true, onClick = {
                                                         val sourceBytes = nestedBytes
