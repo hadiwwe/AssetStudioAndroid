@@ -617,12 +617,6 @@ public sealed class AndroidAssetSession : IDisposable
         }
 
         var validFaceCount = 0;
-        var indices = mesh.m_Indices;
-        if (indices is null || indices.Count < 3)
-        {
-            throw new NotSupportedException("This Mesh has no decoded triangle indices.");
-        }
-
         // AssetStudio flattens each decoded submesh into m_Indices in order and
         // updates indexCount when it converts strips/quads to triangles.
         var subMeshes = mesh.m_SubMeshes;
