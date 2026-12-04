@@ -27,8 +27,7 @@ class SerializedFileReaderTest {
         metadata.writeLongLe(1234L) // path ID
         metadata.writeIntLe(0) // relative data offset
         metadata.writeIntLe(3) // object byte size
-        metadata.writeIntLe(0) // type ID
-        metadata.write(0) // stripped
+        metadata.writeIntLe(0) // type index
 
         val dataOffset = 20 + metadata.size()
         val payload = byteArrayOf(10, 20, 30)
