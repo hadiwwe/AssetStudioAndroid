@@ -53,9 +53,9 @@ data class SerializedFileHeader(
  */
 object SerializedFileReader {
     private const val MAX_METADATA_BYTES = 64 * 1024 * 1024
-    private const val MAX_TYPES = 100_000
-    private const val MAX_OBJECTS = 2_000_000
-    private const val MAX_TREE_NODES = 2_000_000
+    private const val MAX_TYPES = 20_000
+    private const val MAX_OBJECTS = 500_000
+    private const val MAX_TREE_NODES = 500_000
 
     fun read(input: InputStream): SerializedFileHeader {
         val prefix = readAtMost(input, 48)
@@ -287,7 +287,7 @@ object SerializedFileReader {
         return out.toByteArray()
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private class MetaCursor(
         private val data: ByteArray,
