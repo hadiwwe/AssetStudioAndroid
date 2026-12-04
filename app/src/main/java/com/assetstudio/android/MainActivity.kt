@@ -362,7 +362,8 @@ private fun AssetStudioApp() {
                             LazyColumn(Modifier.weight(0.62f)) {
                                 items(h.objects) { obj ->
                                     val className = h.types.getOrNull(obj.typeId)?.typeTree?.firstOrNull()?.typeName
-                                        ?.takeIf { it.isNotBlank() } ?: "Class ${obj.classId ?: obj.typeId}"
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: UnityClassNames.nameOf(obj.classId ?: h.types.getOrNull(obj.typeId)?.classId)
                                     ListItem(
                                         headlineContent = { Text(className, maxLines = 1) },
                                         supportingContent = {
