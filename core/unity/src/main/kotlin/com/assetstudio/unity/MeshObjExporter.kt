@@ -60,16 +60,23 @@ object MeshObjExporter {
         val normal = channels.firstOrNull { it.attribute == 1 && it.dimension >= 3 }
         val uv = channels.firstOrNull { it.attribute == 4 && it.dimension >= 2 }
 
-        val streamStrides = channels.groupBy { it.stream }.mapValues { (_, list) ->
+        val derivedStrides = channels.groupBy { it.stream }.mapValues { (_, list) ->
             list.maxOf { it.offset + it.elementBytes * it.dimension }
+        }
+        val streamDescriptors = vertexData.listValue("m_Streams")
+        val streamStrides = derivedStrides.mapValues { (stream, derived) ->
+            (streamDescriptors.getOrNull(stream) as? Map<*, *>)?.intValue("stride")
+                ?.takeIf { it > 0 } ?: derived
         }
         val streamBases = HashMap<Int, Int>()
         var base = 0L
         streamStrides.toSortedMap().forEach { (stream, stride) ->
             require(stride > 0) { "Invalid vertex stream stride" }
-            require(base <= Int.MAX_VALUE) { "Vertex buffer layout is too large" }
-            streamBases[stream] = base.toInt()
-            base += stride.toLong() * vertexCount
+            val descriptorOffset = (streamDescriptors.getOrNull(stream) as? Map<*, *>)?.intValue("offset")
+            val streamBase = descriptorOffset?.takeIf { it >= 0 }?.toLong() ?: base
+            require(streamBase <= Int.MAX_VALUE) { "Vertex buffer layout is too large" }
+            streamBases[stream] = streamBase.toInt()
+            base = maxOf(base, streamBase + stride.toLong() * vertexCount)
         }
         require(base <= rawVertexData.size.toLong()) {
             "Vertex buffer is truncated: need $base bytes, found ${rawVertexData.size}"
