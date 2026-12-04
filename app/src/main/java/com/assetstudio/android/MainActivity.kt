@@ -2,6 +2,8 @@ package com.assetstudio.android
 
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,31 +41,91 @@ private fun AssetStudioApp() {
     var bundle by remember { mutableStateOf<UnityFsBundle?>(null) }
     var pendingNode by remember { mutableStateOf<UnityFsNode?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("یک APK یا UnityFS Bundle انتخاب کن.") }
+    var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
+
+    fun displayName(uri: Uri): String = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val col = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (c.moveToFirst() && col >= 0) c.getString(col) else null
+        }
+    }.getOrNull() ?: (uri.lastPathSegment ?: "file")
+
+    suspend fun inspectUris(uris: List<Uri>): List<FileResult> = withContext(Dispatchers.IO) {
+        uris.map { uri ->
+            val name = displayName(uri)
+            runCatching {
+                val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open file")
+                FileResult(uri, name, stream.use { AssetInputInspector.inspect(name, it) })
+            }.getOrElse { FileResult(uri, name, null, it.message ?: "Inspection failed") }
+        }
+    }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             busy = true
+            status = "در حال بررسی \${uris.size} فایل…"
             scope.launch {
-                val scanned = withContext(Dispatchers.IO) {
-                    uris.map { uri ->
-                        val name = runCatching {
-                            context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                                val col = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                                if (c.moveToFirst() && col >= 0) c.getString(col) else null
-                            }
-                        }.getOrNull() ?: (uri.lastPathSegment ?: "file")
-                        runCatching {
-                            val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open file")
-                            FileResult(uri, name, stream.use { AssetInputInspector.inspect(name, it) })
-                        }.getOrElse { FileResult(uri, name, null, it.message ?: "Inspection failed") }
-                    }
-                }
+                val scanned = inspectUris(uris)
                 files = scanned
                 selected = if (scanned.isEmpty()) -1 else 0
                 bundle = (scanned.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
                 busy = false
-                status = "بررسی تمام شد: " + scanned.size + " فایل"
+                status = "بررسی تمام شد: \${scanned.size} فایل"
+            }
+        }
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            busy = true
+            status = "در حال اسکن پوشه و زیرپوشه‌ها…"
+            scope.launch {
+                val scannedUris = withContext(Dispatchers.IO) {
+                    runCatching {
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(
+                                tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                            )
+                        }
+                        val found = ArrayList<Uri>()
+                        val pending = ArrayDeque<String>()
+                        pending.add(DocumentsContract.getTreeDocumentId(tree))
+                        var visited = 0
+                        while (pending.isNotEmpty() && visited < 50000 && found.size < 20000) {
+                            val parentId = pending.removeFirst()
+                            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+                            context.contentResolver.query(
+                                childrenUri,
+                                arrayOf(
+                                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                                    DocumentsContract.Document.COLUMN_MIME_TYPE
+                                ), null, null, null
+                            )?.use { cursor ->
+                                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                                while (cursor.moveToNext() && visited < 50000 && found.size < 20000) {
+                                    visited++
+                                    val id = cursor.getString(idCol)
+                                    val name = cursor.getString(nameCol) ?: "file"
+                                    if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                                        pending.add(id)
+                                    } else if (isSupportedCandidate(name)) {
+                                        found.add(DocumentsContract.buildDocumentUriUsingTree(tree, id))
+                                    }
+                                }
+                            }
+                        }
+                        found
+                    }.getOrElse { emptyList() }
+                }
+                val results = inspectUris(scannedUris)
+                files = results
+                selected = if (results.isEmpty()) -1 else 0
+                bundle = (results.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
+                busy = false
+                status = "اسکن پوشه تمام شد؛ \${results.size} فایل قابل بررسی پیدا شد."
             }
         }
     }
@@ -84,8 +146,8 @@ private fun AssetStudioApp() {
                 }
                 busy = false
                 status = result.fold(
-                    { "استخراج موفق؛ " + it + " بایت ذخیره شد." },
-                    { "خطا: " + (it.message ?: "unknown") }
+                    { "استخراج موفق؛ \$it بایت ذخیره شد." },
+                    { "خطا: \${it.message ?: "unknown"}" }
                 )
                 pendingNode = null
             }
@@ -94,19 +156,15 @@ private fun AssetStudioApp() {
 
     val current = files.getOrNull(selected)
     MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF80CBC4),
-        secondary = Color(0xFFFFB74D),
-        background = Color(0xFF0D1117),
-        surface = Color(0xFF161B22)
+        primary = Color(0xFF80CBC4), secondary = Color(0xFFFFB74D),
+        background = Color(0xFF0D1117), surface = Color(0xFF161B22)
     )) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("AssetStudio Android") },
                     actions = {
-                        TextButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !busy) {
-                            Text("IMPORT")
-                        }
+                        TextButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !busy) { Text("فایل‌ها") }
                     }
                 )
             },
@@ -117,31 +175,40 @@ private fun AssetStudioApp() {
                     Column(Modifier.padding(16.dp)) {
                         Text("Unity Asset Explorer", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
-                        Text("بررسی APK و UnityFS، نمایش فایل‌های داخل Bundle و استخراج هر فایل به حافظه دستگاه.")
+                        Text("ورود فایل تکی، ZIP و اسکن کامل پوشه‌ها؛ بررسی APK، UnityFS و هدر SerializedFile.")
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text("انتخاب فایل یا چند فایل")
                         }
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { folderPicker.launch(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                            Text("انتخاب پوشه و اسکن همه محتویات")
+                        }
+                        if (busy) {
+                            Spacer(Modifier.height(10.dp))
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(status, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (files.isNotEmpty()) {
-                    Text("فایل‌های واردشده: " + files.size, style = MaterialTheme.typography.titleMedium)
+                    Text("فایل‌های واردشده: \${files.size}", style = MaterialTheme.typography.titleMedium)
                     LazyColumn(Modifier.weight(0.38f)) {
                         items(files) { file ->
                             val index = files.indexOf(file)
                             ListItem(
-                                headlineContent = { Text(file.name) },
+                                headlineContent = { Text(file.name, maxLines = 1) },
                                 supportingContent = {
                                     Text(file.error ?: when (val x = file.inspection) {
-                                        is UnityInspection.Apk -> "APK • " + x.totalEntries + " entries"
-                                        is UnityInspection.UnityFs -> "UnityFS • " + x.bundle.nodes.size + " entries"
+                                        is UnityInspection.Apk -> "APK • \${x.totalEntries} entries"
+                                        is UnityInspection.UnityFs -> "UnityFS • \${x.bundle.nodes.size} entries"
+                                        is UnityInspection.Zip -> "ZIP • \${x.info.entryCount} entries"
+                                        is UnityInspection.Serialized -> "SerializedFile • version \${x.header.formatVersion}"
                                         is UnityInspection.Unknown -> x.reason
                                         null -> "Unknown"
-                                    })
+                                    }, maxLines = 2)
                                 },
                                 modifier = Modifier.clickable {
                                     selected = index
@@ -154,13 +221,13 @@ private fun AssetStudioApp() {
                 }
                 when (val info = current?.inspection) {
                     is UnityInspection.UnityFs -> {
-                        Text("Bundle entries (" + info.bundle.nodes.size + ")", style = MaterialTheme.typography.titleMedium)
-                        Text("Unity " + info.bundle.header.engineVersion + " • Format " + info.bundle.header.formatVersion)
+                        Text("Bundle entries (\${info.bundle.nodes.size})", style = MaterialTheme.typography.titleMedium)
+                        Text("Unity \${info.bundle.header.engineVersion} • Format \${info.bundle.header.formatVersion}")
                         LazyColumn(Modifier.weight(0.62f)) {
                             items(info.bundle.nodes) { node ->
                                 ListItem(
                                     headlineContent = { Text(node.path) },
-                                    supportingContent = { Text(node.size.toString() + " bytes") },
+                                    supportingContent = { Text("\${node.size} bytes") },
                                     trailingContent = {
                                         TextButton(onClick = {
                                             pendingNode = node
@@ -181,10 +248,41 @@ private fun AssetStudioApp() {
                             }
                         }
                     }
+                    is UnityInspection.Zip -> {
+                        Text("محتویات ZIP (\${info.info.entryCount})", style = MaterialTheme.typography.titleMedium)
+                        Text("Unity Bundle: \${info.info.bundles.size} • SerializedFile: \${info.info.serializedFiles.size}")
+                        LazyColumn(Modifier.weight(0.62f)) {
+                            items(info.info.entries) { name ->
+                                Text(name, Modifier.fillMaxWidth().padding(vertical = 5.dp))
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                    is UnityInspection.Serialized -> {
+                        val h = info.header
+                        Text("SerializedFile header", style = MaterialTheme.typography.titleMedium)
+                        Text("Format version: \${h.formatVersion}")
+                        Text("File size: \${h.fileSize} bytes")
+                        Text("Metadata size: \${h.metadataSize} bytes")
+                        Text("Data offset: \${h.dataOffset}")
+                        Text("Endian: \${h.endian}")
+                        Text("Unity version: \${h.unityVersion ?: "نامشخص"}")
+                        Text("Target platform: \${h.targetPlatform ?: "نامشخص"}")
+                        Text("TypeTree: \${h.typeTreeEnabled ?: "نامشخص"}")
+                        Text("این نسخه هدر و متادیتای ابتدایی را می‌خواند؛ جدول Objectها و TypeTree در مرحله بعد تکمیل می‌شود.")
+                    }
                     is UnityInspection.Unknown -> Text(info.reason)
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
                 }
             }
         }
     }
+}
+
+private fun isSupportedCandidate(name: String): Boolean {
+    val n = name.lowercase()
+    return n.endsWith(".apk") || n.endsWith(".zip") || n.endsWith(".assets") ||
+        n.endsWith(".asset") || n.endsWith(".bundle") || n.endsWith(".ab") ||
+        n.endsWith(".assetbundle") || n.endsWith(".resource") || n.endsWith(".ress") ||
+        n.endsWith(".obb")
 }
