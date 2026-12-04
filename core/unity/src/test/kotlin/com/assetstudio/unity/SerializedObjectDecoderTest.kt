@@ -144,7 +144,53 @@ class SerializedObjectDecoderTest {
         )
     }
 
+    @Test
+    fun reportsExternalTextureResourceWhenInlineImageDataIsEmpty() {
+        val payload = ByteArrayOutputStream()
+        payload.writeIntLe(0) // empty m_ImageData
+        payload.writeLongLe(128L)
+        payload.writeLongLe(4L)
+        val path = "sharedassets0.assets.resS".toByteArray(Charsets.UTF_8)
+        payload.writeIntLe(path.size)
+        payload.write(path)
+        val fileBytes = ByteArray(20) + payload.toByteArray()
+        val header = SerializedFileHeader(
+            metadataSize = 1, fileSize = fileBytes.size.toLong(), formatVersion = 19,
+            dataOffset = 20, endian = "Little endian", unityVersion = "2021.3.0f1",
+            targetPlatform = 13, typeTreeEnabled = true, headerSize = 20, metadataParsed = true
+        )
+        val tree = listOf(
+            SerializedTypeTreeNode(0, "Texture2D", "Base", -1, 0, 0),
+            SerializedTypeTreeNode(1, "TypelessData", "m_ImageData", -1, 0, 0),
+            SerializedTypeTreeNode(1, "StreamingInfo", "m_StreamData", -1, 0, 0),
+            SerializedTypeTreeNode(2, "UInt64", "offset", 8, 0, 0),
+            SerializedTypeTreeNode(2, "UInt64", "size", 8, 0, 0),
+            SerializedTypeTreeNode(2, "string", "path", -1, 0, 0)
+        )
+        val type = SerializedTypeInfo(28, -1, "", tree)
+        val obj = SerializedObjectInfo(102L, 0L, payload.size().toLong(), 0, 28)
+
+        val (format, bytes) = SerializedObjectDecoder.extractMediaPayload(
+            ByteArrayInputStream(fileBytes), header, obj, type
+        )
+
+        assertEquals("Unity streamed resource", format)
+        assertEquals(0, bytes.size)
+        assertEquals(
+            SerializedStreamedResource("sharedassets0.assets.resS", 128L, 4L),
+            SerializedObjectDecoder.findStreamedResource(
+                SerializedObjectDecoder.decodeObjectFields(
+                    ByteArrayInputStream(fileBytes), header, obj, type
+                ).fields
+            )
+        )
+    }
+
     private fun ByteArrayOutputStream.writeIntLe(value: Int) {
         repeat(4) { write((value ushr (it * 8)) and 0xff) }
+    }
+
+    private fun ByteArrayOutputStream.writeLongLe(value: Long) {
+        repeat(8) { write(((value ushr (it * 8)) and 0xff).toInt()) }
     }
 }
