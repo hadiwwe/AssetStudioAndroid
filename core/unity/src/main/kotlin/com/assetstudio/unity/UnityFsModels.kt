@@ -10,5 +10,7 @@ data class UnityFsBundle(val header:UnityFsHeader,val blocks:List<UnityFsBlock>,
 sealed interface UnityInspection {
     data class UnityFs(val bundle:UnityFsBundle):UnityInspection
     data class Apk(val entries:List<String>,val totalEntries:Int,val unityCandidates:List<String>):UnityInspection
+    data class Zip(val info: ZipInspection): UnityInspection
+    data class Serialized(val header: SerializedFileHeader): UnityInspection
     data class Unknown(val reason:String):UnityInspection
 }
