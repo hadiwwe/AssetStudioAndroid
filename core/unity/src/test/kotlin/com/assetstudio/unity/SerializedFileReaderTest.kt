@@ -52,7 +52,7 @@ class SerializedFileReaderTest {
         }
 
         val parsed = SerializedFileReader.read(ByteArrayInputStream(file.toByteArray()))
-        assertTrue(parsed.metadataParsed, parsed.warning ?: "metadata parse failed")
+        assertTrue(parsed.metadataParsed, "metadata parse failed: ${parsed.warning}")
         assertEquals(1, parsed.objectCount)
         assertEquals(49, parsed.objects.single().classId)
         assertEquals(1234L, parsed.objects.single().pathId)
