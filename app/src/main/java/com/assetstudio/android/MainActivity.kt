@@ -706,6 +706,44 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("OBJ") }
                                                 }
+                                                if (resolvedClassId == 28 && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    fun openSource() = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    val decoded = openSource().use {
+                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                    val extracted = openSource().use {
+                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                    require(extracted.first == "Unity raw/compressed data") {
+                                                                        "Mipmap batch export currently supports Unity block-compressed payloads, not already encoded images"
+                                                                    }
+                                                                    UnityTextureDecoder.decodeMipmapsToZip(decoded.fields, extracted.second)
+                                                                        ?: error("Mipmaps are unavailable, unsupported, or exceed the safe export limits")
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { zipBytes ->
+                                                                    pendingMediaExport = PendingMediaExport(
+                                                                        "asset_\${obj.pathId}_mipmaps.zip", zipBytes, "ZIP • PNG mipmaps"
+                                                                    )
+                                                                    status = "تمام سطوح Mipmap به PNG تبدیل شدند؛ آمادهٔ ذخیره ZIP است."
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "استخراج Mipmap انجام نشد: \${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("MIPS") }
+                                                }
                                                 if (resolvedClassId == 28 || resolvedClassId == 83) {
                                                     TextButton(enabled = !busy && typeInfo?.typeTree?.isNotEmpty() == true, onClick = {
                                                         val sourceBytes = nestedBytes
