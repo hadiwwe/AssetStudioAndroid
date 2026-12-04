@@ -47,37 +47,55 @@ object AnimationClipExporter {
         (findNamedValue(fields, "m_StreamedClip") as? Map<*, *>)?.let { streamed ->
             runCatching { AnimationClipStreamDecoder.decodeStreamed(streamed) }
                 .onSuccess { decoded ->
+                    val frames = decoded.frames.map { frame ->
+                        mapOf(
+                            "time" to frame.time,
+                            "keys" to frame.keys.map { key ->
+                                mapOf(
+                                    "index" to key.index,
+                                    "coefficients" to key.coefficients,
+                                    "value" to key.value,
+                                    "inSlope" to key.inSlope,
+                                    "outSlope" to key.outSlope,
+                                    "binding" to bindingRanges.firstOrNull {
+                                        key.index in it.startIndex until it.endIndex
+                                    }?.toJson()
+                                )
+                            }
+                        )
+                    }
                     document["streamedClip"] = mapOf(
                         "curveCount" to decoded.curveCount,
                         "frameCount" to decoded.frames.size,
-                        "frames" to decoded.frames.map { frame ->
-                            mapOf("time" to frame.time, "keys" to frame.keys.map { key ->
-                                mapOf("index" to key.index, "coefficients" to key.coefficients,
-                                    "value" to key.value, "inSlope" to key.inSlope, "outSlope" to key.outSlope,
-                                    "binding" to bindingRanges.firstOrNull { key.index in it.startIndex until it.endIndex }?.toJson())
-                            } }
-                        }
+                        "frames" to frames
                     )
                 }
-                .onFailure { document["streamedClipDecodeError"] = it.message ?: "Unable to decode StreamedClip" }
+                .onFailure {
+                    document["streamedClipDecodeError"] = it.message ?: "Unable to decode StreamedClip"
+                }
         }
         (findNamedValue(fields, "m_DenseClip") as? Map<*, *>)?.let { dense ->
             runCatching { AnimationClipStreamDecoder.decodeDense(dense) }
                 .onSuccess { decoded ->
+                    val boundCurves = bindingRanges.map { binding ->
+                        binding.toJson() + mapOf(
+                            "frames" to decoded.frames.map { frame ->
+                                frame.drop(binding.startIndex).take(binding.dimension)
+                            }
+                        )
+                    }
                     document["denseClip"] = mapOf(
                         "frameCount" to decoded.frameCount,
                         "curveCount" to decoded.curveCount,
                         "sampleRate" to decoded.sampleRate,
                         "beginTime" to decoded.beginTime,
                         "frames" to decoded.frames,
-                        "boundCurves" to bindingRanges.map { binding ->
-                            binding.toJson() + ("frames" to decoded.frames.map { frame ->
-                                frame.drop(binding.startIndex).take(binding.dimension)
-                            })
-                        }
+                        "boundCurves" to boundCurves
                     )
                 }
-                .onFailure { document["denseClipDecodeError"] = it.message ?: "Unable to decode DenseClip" }
+                .onFailure {
+                    document["denseClipDecodeError"] = it.message ?: "Unable to decode DenseClip"
+                }
         }
         return UnityObjectJsonExporter.export(document, "AnimationClip")
     }
