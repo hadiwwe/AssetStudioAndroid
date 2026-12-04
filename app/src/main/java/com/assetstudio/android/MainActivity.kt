@@ -583,6 +583,61 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("VALUES") }
                                                 }
+                                                if (resolvedClassId == 213 && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        val spriteType = typeInfo
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    fun openSource() = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    val sprite = openSource().use {
+                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, spriteType!!)
+                                                                    }
+                                                                    val pointer = SerializedObjectDecoder.findObjectPointer(sprite.fields, "texture")
+                                                                        ?: error("Sprite texture pointer was not found")
+                                                                    require(pointer.fileId == 0) { "Sprite references an external file; cross-file resolution is not available yet" }
+                                                                    val textureObject = h.objects.firstOrNull { it.pathId == pointer.pathId }
+                                                                        ?: error("Referenced Texture2D Path ID was not found in this file")
+                                                                    val textureType = h.types.getOrNull(textureObject.typeId)
+                                                                        ?: error("Texture2D type metadata is missing")
+                                                                    require((textureObject.classId ?: textureType.classId) == 28) { "Sprite pointer does not reference a Texture2D" }
+                                                                    val extracted = openSource().use {
+                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, textureObject, textureType)
+                                                                    }
+                                                                    val format = extracted.first
+                                                                    val bytes = extracted.second
+                                                                    val bitmap = if (format in setOf("PNG", "JPEG", "WebP") && bytes.size <= 32 * 1024 * 1024) {
+                                                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                                                                        if (bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                                                                            bounds.outWidth.toLong() * bounds.outHeight <= 32_000_000L) {
+                                                                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                                                        } else null
+                                                                    } else null
+                                                                    Triple(format, bytes, bitmap)
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { (format, bytes, bitmap) ->
+                                                                    if (bitmap != null) mediaImagePreview = MediaImagePreview("Sprite • Path ID ${obj.pathId}", bitmap, format)
+                                                                    val extension = when (format) {
+                                                                        "PNG" -> "png"; "JPEG" -> "jpg"; "WebP" -> "webp"; "DDS" -> "dds"; "KTX" -> "ktx"; else -> "bin"
+                                                                    }
+                                                                    pendingMediaExport = PendingMediaExport("sprite_${obj.pathId}.$extension", bytes, format)
+                                                                    status = "تصویر Texture2D وابسته به Sprite استخراج شد؛ فرمت: $format"
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "استخراج Sprite ناموفق بود: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("IMAGE") }
+                                                }
                                                 if (resolvedClassId in setOf(21, 48, 114) && typeInfo?.typeTree?.isNotEmpty() == true) {
                                                     TextButton(enabled = !busy, onClick = {
                                                         val sourceBytes = nestedBytes
