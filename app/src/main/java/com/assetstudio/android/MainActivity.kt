@@ -108,7 +108,10 @@ private fun resolveMediaPayload(
             else {
                 val read = input.read(skipBuffer, 0, minOf(skipBuffer.size.toLong(), remaining).toInt())
                 if (read < 0) error("External resource ended before the requested offset")
-                remaining -= read
+                if (read == 0) {
+                    if (input.read() < 0) error("External resource ended before the requested offset")
+                    remaining--
+                } else remaining -= read
             }
         }
         val output = ByteArray(stream.size.toInt())
@@ -116,7 +119,11 @@ private fun resolveMediaPayload(
         while (position < output.size) {
             val read = input.read(output, position, output.size - position)
             if (read < 0) error("External resource is shorter than its declared size")
-            position += read
+            if (read == 0) {
+                val single = input.read()
+                if (single < 0) error("External resource is shorter than its declared size")
+                output[position++] = single.toByte()
+            } else position += read
         }
         output
     }
