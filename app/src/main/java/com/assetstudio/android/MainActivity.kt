@@ -685,19 +685,30 @@ private fun AssetStudioApp() {
                                                                     }
                                                                     val pointer = SerializedObjectDecoder.findObjectPointer(sprite.fields, "texture")
                                                                         ?: error("Sprite texture pointer was not found")
-                                                                    require(pointer.fileId == 0) { "Sprite references an external file; cross-file resolution is not available yet" }
-                                                                    val textureObject = h.objects.firstOrNull { it.pathId == pointer.pathId }
-                                                                        ?: error("Referenced Texture2D Path ID was not found in this file")
-                                                                    val textureType = h.types.getOrNull(textureObject.typeId)
-                                                                        ?: error("Texture2D type metadata is missing")
-                                                                    require((textureObject.classId ?: textureType.classId) == 28) { "Sprite pointer does not reference a Texture2D" }
-                                                                    val resolved = resolveMediaPayload(
-                                                                        context, files, sourceBytes, sourceUri, h, textureObject, textureType
+                                                                    val sourceName = nestedName ?: files.getOrNull(selected)?.name ?: "selected.assets"
+                                                                    val candidates = files.mapNotNull { file ->
+                                                                        val candidateHeader = (file.inspection as? UnityInspection.Serialized)?.header
+                                                                        candidateHeader?.let { SerializedFileCandidate(file.name, it) }
+                                                                    }
+                                                                    val target = SerializedReferenceResolver.resolve(
+                                                                        pointer, h, sourceName, candidates
                                                                     )
-                                                                    var format = resolved.format
-                                                                    var bytes = resolved.bytes
+                                                                    require((target.objectInfo.classId ?: target.typeInfo.classId) == 28) {
+                                                                        "Sprite pointer does not reference a Texture2D"
+                                                                    }
+                                                                    val targetFile = if (pointer.fileId == 0) null else
+                                                                        files.firstOrNull { it.name == target.fileName }
+                                                                            ?: error("Referenced file is not available in the current import session")
+                                                                    val targetBytes = if (pointer.fileId == 0) sourceBytes else null
+                                                                    val targetUri = if (pointer.fileId == 0) sourceUri else targetFile?.uri
+                                                                    val mediaPayload = resolveMediaPayload(
+                                                                        context, files, targetBytes, targetUri,
+                                                                        target.header, target.objectInfo, target.typeInfo
+                                                                    )
+                                                                    var format = mediaPayload.format
+                                                                    var bytes = mediaPayload.bytes
                                                                     if (format == "Unity raw/compressed data") {
-                                                                        UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
+                                                                        UnityTextureDecoder.decodeToPng(mediaPayload.fields, bytes)?.let { png ->
                                                                             bytes = png
                                                                             format = "PNG"
                                                                         }
