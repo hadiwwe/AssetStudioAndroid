@@ -10,7 +10,7 @@ import java.nio.ByteOrder
 class AnimationClipStreamDecoderTest {
     @Test
     fun decodesStreamedFramesAndReconstructsIncomingSlope() {
-        val bytes = ByteBuffer.allocate(4 * 3 + 4 * (8 + 20) * 3).order(ByteOrder.LITTLE_ENDIAN)
+        val bytes = ByteBuffer.allocate(3 * (8 + 20) + 8).order(ByteOrder.LITTLE_ENDIAN)
         // Each frame has one curve key. Frame zero is the leading tangent sentinel,
         // frame two gets an incoming tangent from frame one, and final frame is sentinel.
         listOf(
