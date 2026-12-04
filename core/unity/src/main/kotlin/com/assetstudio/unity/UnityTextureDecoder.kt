@@ -10,37 +10,61 @@ import java.util.zip.DeflaterOutputStream
  */
 object UnityTextureDecoder {
     private const val MAX_PIXELS = 16_000_000L
+    private const val MAX_MIP_LEVELS = 16
+    private const val MAX_TOTAL_MIP_PIXELS = 20_000_000L
 
-    fun decodeToPng(fields: Map<String, Any?>, payload: ByteArray): ByteArray? {
-        val width = fields.intField("m_Width") ?: return null
-        val height = fields.intField("m_Height") ?: return null
+    /**
+     * Decodes one mip level. Unity stores compressed mip levels consecutively,
+     * largest first. The requested level is selected by skipping the exact
+     * block footprint of each preceding level.
+     */
+    fun decodeToPng(
+        fields: Map<String, Any?>,
+        payload: ByteArray,
+        mipLevel: Int = 0
+    ): ByteArray? {
+        val baseWidth = fields.intField("m_Width") ?: return null
+        val baseHeight = fields.intField("m_Height") ?: return null
         val format = fields.intField("m_TextureFormat") ?: return null
-        if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
+        val mipCount = fields.intField("m_MipCount")?.coerceIn(1, MAX_MIP_LEVELS) ?: 1
+        if (mipLevel !in 0 until mipCount || baseWidth <= 0 || baseHeight <= 0) return null
         val blockBytes = when (format) {
             10, 34, 45, 46 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB / RGB8A1
             12, 47 -> 16     // DXT5 / BC3
             else -> return null
         }
+        var offset = 0L
+        var width = baseWidth
+        var height = baseHeight
+        for (level in 0 until mipLevel) {
+            val levelBlocksX = (width.toLong() + 3L) / 4L
+            val levelBlocksY = (height.toLong() + 3L) / 4L
+            offset += levelBlocksX * levelBlocksY * blockBytes
+            if (offset > payload.size) return null
+            width = (width shr 1).coerceAtLeast(1)
+            height = (height shr 1).coerceAtLeast(1)
+        }
+        if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blocksX = (width + 3) / 4
         val blocksY = (height + 3) / 4
         val required = blocksX.toLong() * blocksY * blockBytes
-        if (required > payload.size || required > Int.MAX_VALUE) return null
+        if (offset + required > payload.size || offset > Int.MAX_VALUE) return null
 
         val rgba = ByteArray(width * height * 4)
-        var offset = 0
+        var blockOffset = offset.toInt()
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
-                val colorsOffset = offset + if (format == 12 || format == 47) 8 else 0
+                val colorsOffset = blockOffset + if (format == 12 || format == 47) 8 else 0
                 val colors = when (format) {
-                    34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
-                    45 -> runCatching { decodeEtc2Block(payload, offset) }.getOrNull() ?: return null
-                    46 -> runCatching { decodeEtc2PunchthroughBlock(payload, offset) }.getOrNull() ?: return null
+                    34 -> runCatching { decodeEtc1Block(payload, blockOffset) }.getOrNull() ?: return null
+                    45 -> runCatching { decodeEtc2Block(payload, blockOffset) }.getOrNull() ?: return null
+                    46 -> runCatching { decodeEtc2PunchthroughBlock(payload, blockOffset) }.getOrNull() ?: return null
                     47 -> runCatching { decodeEtc2Block(payload, colorsOffset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
                 val alphas = when (format) {
-                    12 -> decodeAlphaBlock(payload, offset)
-                    47 -> runCatching { decodeEacAlphaBlock(payload, offset) }.getOrNull() ?: return null
+                    12 -> decodeAlphaBlock(payload, blockOffset)
+                    47 -> runCatching { decodeEacAlphaBlock(payload, blockOffset) }.getOrNull() ?: return null
                     else -> null
                 }
                 for (py in 0 until 4) {
@@ -57,10 +81,45 @@ object UnityTextureDecoder {
                         rgba[target + 3] = (alphas?.get(pixel) ?: color[3]).toByte()
                     }
                 }
-                offset += blockBytes
+                blockOffset += blockBytes
             }
         }
         return encodePng(width, height, rgba)
+    }
+
+    /** Number of mip levels advertised by the Texture2D TypeTree. */
+    fun mipmapCount(fields: Map<String, Any?>): Int =
+        (fields.intField("m_MipCount") ?: 1).coerceIn(1, MAX_MIP_LEVELS)
+
+    /**
+     * Decodes all stored mip levels into a ZIP containing one PNG per level.
+     * This is intentionally limited to formats handled by the software decoder.
+     */
+    fun decodeMipmapsToZip(fields: Map<String, Any?>, payload: ByteArray): ByteArray? {
+        val count = mipmapCount(fields)
+        if (count <= 1) return null
+        val width = fields.intField("m_Width") ?: return null
+        val height = fields.intField("m_Height") ?: return null
+        var w = width
+        var h = height
+        var totalPixels = 0L
+        repeat(count) {
+            totalPixels += w.toLong() * h
+            if (totalPixels > MAX_TOTAL_MIP_PIXELS) return null
+            w = (w shr 1).coerceAtLeast(1)
+            h = (h shr 1).coerceAtLeast(1)
+        }
+        val output = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { zip ->
+            repeat(count) { level ->
+                val png = decodeToPng(fields, payload, level) ?: return null
+                zip.putNextEntry(java.util.zip.ZipEntry("mip_$level.png"))
+                zip.write(png)
+                zip.closeEntry()
+                if (output.size() > 128 * 1024 * 1024) return null
+            }
+        }
+        return output.toByteArray()
     }
 
     /**
