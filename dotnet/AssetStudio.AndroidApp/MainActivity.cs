@@ -109,17 +109,13 @@ public sealed class MainActivity : Activity
             return;
         }
 
-        var safeName = string.Concat(_selectedObject.Name.Select(character =>
-            Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
-        if (string.IsNullOrWhiteSpace(safeName))
-        {
-            safeName = _selectedObject.TypeName;
-        }
+        var exportName = _session?.GetObjectExportFileName(_selectedObject)
+            ?? $"{_selectedObject.Name}_{_selectedObject.PathId}.bin";
 
         using var intent = new Intent(Intent.ActionCreateDocument);
         intent.AddCategory(Intent.CategoryOpenable);
-        intent.SetType(_selectedObject.TypeName == "TextAsset" ? "text/plain" : "application/octet-stream");
-        intent.PutExtra(Intent.ExtraTitle, $"{safeName}_{_selectedObject.PathId}.bin");
+        intent.SetType(GetMimeType(exportName));
+        intent.PutExtra(Intent.ExtraTitle, exportName);
         StartActivityForResult(intent, CreateExportRequest);
     }
 
@@ -186,6 +182,20 @@ public sealed class MainActivity : Activity
         {
             _openButton.Enabled = true;
         }
+    }
+
+    private static string GetMimeType(string fileName)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        return extension switch
+        {
+            ".txt" => "text/plain",
+            ".ogg" => "audio/ogg",
+            ".mp3" => "audio/mpeg",
+            ".aac" => "audio/aac",
+            ".wav" => "audio/wav",
+            _ => "application/octet-stream"
+        };
     }
 
     private async Task ExportSelectedObject(Uri? destinationUri)
