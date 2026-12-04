@@ -328,8 +328,8 @@ public sealed class AndroidAssetSession : IDisposable
                 {
                     name = pair.Key,
                     texture = pair.Value.m_Texture?.Name,
-                    scale = new[] { pair.Value.m_Scale.x, pair.Value.m_Scale.y },
-                    offset = new[] { pair.Value.m_Offset.x, pair.Value.m_Offset.y }
+                    scale = new[] { pair.Value.m_Scale.X, pair.Value.m_Scale.Y },
+                    offset = new[] { pair.Value.m_Offset.X, pair.Value.m_Offset.Y }
                 }),
                 floats = material.m_SavedProperties?.m_Floats?.Select(pair => new { name = pair.Key, value = pair.Value }),
                 integers = material.m_SavedProperties?.m_Ints?.Select(pair => new { name = pair.Key, value = pair.Value }),
