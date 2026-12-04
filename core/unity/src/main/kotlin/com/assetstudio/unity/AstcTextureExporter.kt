@@ -7,7 +7,7 @@ import java.util.zip.ZipOutputStream
 /**
  * Wraps Unity's raw ASTC blocks in the Khronos .astc file container.
  *
- * This preserves compressed data losslessly; it does not decompress ASTC pixels.
+ * This preserves compressed data losslessly in a standard ASTC container.
  */
 object AstcTextureExporter {
     private const val MAX_MIP_LEVELS = 16
@@ -133,6 +133,25 @@ object AstcTextureExporter {
             }
         }
         return output.toByteArray()
+    }
+
+    private fun Map<String, Any?>.intField(name: String): Int? {
+        fun find(value: Any?): Int? = when (value) {
+            is Map<*, *> -> {
+                val direct = value[name]
+                when (direct) {
+                    is Int -> direct
+                    is Long -> direct.takeIf { it in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }?.toInt()
+                    is Short -> direct.toInt()
+                    is Byte -> direct.toInt()
+                    is UInt -> direct.takeIf { it <= Int.MAX_VALUE.toUInt() }?.toInt()
+                    else -> value.values.firstNotNullOfOrNull(::find)
+                }
+            }
+            is List<*> -> value.firstNotNullOfOrNull(::find)
+            else -> null
+        }
+        return find(this)
     }
 
     private fun putU24Le(target: ByteArray, offset: Int, value: Int) {
