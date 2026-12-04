@@ -5,6 +5,7 @@ using Uri = Android.Net.Uri;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using Android.Text;
 using AssetStudio.AndroidBridge;
 
 namespace AssetStudio.AndroidApp;
@@ -25,9 +26,14 @@ public sealed class MainActivity : Activity
     private Button _previewButton = null!;
     private Button _inspectButton = null!;
     private ListView _objectList = null!;
+    private EditText _searchBox = null!;
+    private Spinner _typeFilter = null!;
     private AndroidAssetSession? _session;
     private Bitmap? _previewBitmap;
     private IReadOnlyList<AndroidAssetObjectSummary> _objects = Array.Empty<AndroidAssetObjectSummary>();
+    private IReadOnlyList<AndroidAssetObjectSummary> _visibleObjects = Array.Empty<AndroidAssetObjectSummary>();
+    private IReadOnlyList<string> _objectTypes = new[] { "All types" };
+    private string _selectedTypeFilter = "All types";
     private AndroidAssetObjectSummary? _selectedObject;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -78,6 +84,30 @@ public sealed class MainActivity : Activity
         };
         _inspectButton.Click += (_, _) => InspectSelectedObject();
 
+        _searchBox = new EditText(this)
+        {
+            Hint = "Search by name, type, file or PathID",
+            SingleLine = true
+        };
+        _searchBox.TextChanged += (_, args) => ApplyObjectFilters(args.Text?.ToString() ?? string.Empty);
+
+        _typeFilter = new Spinner(this)
+        {
+            Adapter = new ArrayAdapter<string>(
+                this,
+                global::Android.Resource.Layout.SimpleSpinnerItem,
+                _objectTypes.ToArray())
+        };
+        _typeFilter.SetSelection(0);
+        _typeFilter.ItemSelected += (_, args) =>
+        {
+            if (args.Position >= 0 && args.Position < _objectTypes.Count)
+            {
+                _selectedTypeFilter = _objectTypes[args.Position];
+                ApplyObjectFilters(_searchBox.Text ?? string.Empty);
+            }
+        };
+
         _status = new TextView(this)
         {
             Text = "Select one or more Unity files to begin.",
@@ -87,12 +117,12 @@ public sealed class MainActivity : Activity
         _objectList = new ListView(this);
         _objectList.ItemClick += (_, args) =>
         {
-            if (args.Position < 0 || args.Position >= _objects.Count)
+            if (args.Position < 0 || args.Position >= _visibleObjects.Count)
             {
                 return;
             }
 
-            _selectedObject = _objects[args.Position];
+            _selectedObject = _visibleObjects[args.Position];
             _exportButton.Enabled = true;
             _previewButton.Enabled = _selectedObject.TypeName is "Texture2D" or "Sprite";
             _inspectButton.Enabled = _selectedObject.TypeName is "Material" or "Shader" or "MonoBehaviour";
@@ -105,6 +135,8 @@ public sealed class MainActivity : Activity
         root.AddView(_exportButton, MatchWidthWrapHeight());
         root.AddView(_previewButton, MatchWidthWrapHeight());
         root.AddView(_inspectButton, MatchWidthWrapHeight());
+        root.AddView(_searchBox, MatchWidthWrapHeight());
+        root.AddView(_typeFilter, MatchWidthWrapHeight());
         root.AddView(_status, MatchWidthWrapHeight());
         root.AddView(_objectList, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0, 1));
@@ -187,13 +219,21 @@ public sealed class MainActivity : Activity
             _session?.Dispose();
             _session = newSession;
             _objects = newObjects;
+            _visibleObjects = newObjects;
             _selectedObject = null;
-
-            _objectList.Adapter = new ArrayAdapter<string>(
+            _searchBox.Text = string.Empty;
+            _selectedTypeFilter = "All types";
+            _objectTypes = new[] { "All types" }
+                .Concat(_objects.Select(item => item.TypeName)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(type => type, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
+            _typeFilter.Adapter = new ArrayAdapter<string>(
                 this,
-                global::Android.Resource.Layout.SimpleListItem1,
-                global::Android.Resource.Id.Text1,
-                _objects.Select(item => item.DisplayLabel).ToArray());
+                global::Android.Resource.Layout.SimpleSpinnerItem,
+                _objectTypes.ToArray());
+            _typeFilter.SetSelection(0);
+            ApplyObjectFilters(string.Empty);
 
             var unresolvedReferences = externalReferences
                 .Where(reference => !reference.IsLoaded)
@@ -218,6 +258,37 @@ public sealed class MainActivity : Activity
         finally
         {
             _openButton.Enabled = true;
+        }
+    }
+
+    private void ApplyObjectFilters(string query)
+    {
+        var normalizedQuery = query.Trim();
+        var filtered = _objects.Where(item =>
+            (_selectedTypeFilter == "All types" ||
+             string.Equals(item.TypeName, _selectedTypeFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (normalizedQuery.Length == 0 ||
+             item.Name.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
+             item.TypeName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
+             item.FileName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase) ||
+             item.PathId.ToString().Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        _visibleObjects = filtered;
+        _objectList.Adapter = new ArrayAdapter<string>(
+            this,
+            global::Android.Resource.Layout.SimpleListItem1,
+            global::Android.Resource.Id.Text1,
+            filtered.Select(item => item.DisplayLabel).ToArray());
+
+        _selectedObject = null;
+        _exportButton.Enabled = false;
+        _previewButton.Enabled = false;
+        _inspectButton.Enabled = false;
+
+        if (_session is not null)
+        {
+            _status.Text = $"Showing {filtered.Length:N0} of {_objects.Count:N0} objects";
         }
     }
 
