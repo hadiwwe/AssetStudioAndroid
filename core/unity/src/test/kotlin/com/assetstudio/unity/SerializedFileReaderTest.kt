@@ -28,7 +28,6 @@ class SerializedFileReaderTest {
         metadata.writeIntLe(0) // relative data offset
         metadata.writeIntLe(3) // object byte size
         metadata.writeIntLe(0) // type ID
-        metadata.writeShortLe(-1) // script type index
         metadata.write(0) // stripped
 
         val dataOffset = 20 + metadata.size()
