@@ -9,7 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="../../third_party/assetstudio/AssetStudio/AssetStudio.csproj" />
     <PackageReference Include="Kyaru.Texture2DDecoder" Version="0.17.0" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../third_party/assetstudio/AssetStudio.Utility/Texture2DConverter.cs" Link="Upstream/Texture2DConverter.cs" />
