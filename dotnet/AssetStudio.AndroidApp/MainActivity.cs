@@ -16,10 +16,15 @@ namespace AssetStudio.AndroidApp;
 public sealed class MainActivity : Activity
 {
     private const int OpenDocumentsRequest = 0x4153;
+    private const int CreateExportRequest = 0x4154;
 
     private TextView _status = null!;
     private Button _openButton = null!;
+    private Button _exportButton = null!;
+    private ListView _objectList = null!;
     private AndroidAssetSession? _session;
+    private IReadOnlyList<AndroidAssetObjectSummary> _objects = Array.Empty<AndroidAssetObjectSummary>();
+    private AndroidAssetObjectSummary? _selectedObject;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -29,7 +34,7 @@ public sealed class MainActivity : Activity
         {
             Orientation = Orientation.Vertical
         };
-        root.SetPadding(48, 64, 48, 48);
+        root.SetPadding(32, 48, 32, 32);
 
         var title = new TextView(this)
         {
@@ -41,27 +46,46 @@ public sealed class MainActivity : Activity
         var description = new TextView(this)
         {
             Text = "Unity asset inspection on Android",
-            TextSize = 15,
+            TextSize = 14,
             Gravity = GravityFlags.Center
         };
 
-        _openButton = new Button(this)
-        {
-            Text = "Select Unity files"
-        };
+        _openButton = new Button(this) { Text = "Select Unity files" };
         _openButton.Click += (_, _) => OpenDocuments();
+
+        _exportButton = new Button(this)
+        {
+            Text = "Export selected object",
+            Enabled = false
+        };
+        _exportButton.Click += (_, _) => CreateExportDocument();
 
         _status = new TextView(this)
         {
             Text = "Select one or more Unity files to begin.",
-            TextSize = 15,
-            Gravity = GravityFlags.Center
+            TextSize = 14
+        };
+
+        _objectList = new ListView(this);
+        _objectList.ItemClick += (_, args) =>
+        {
+            if (args.Position < 0 || args.Position >= _objects.Count)
+            {
+                return;
+            }
+
+            _selectedObject = _objects[args.Position];
+            _exportButton.Enabled = true;
+            _status.Text = $"Selected: {_selectedObject.Name} ({_selectedObject.TypeName})";
         };
 
         root.AddView(title, MatchWidthWrapHeight());
         root.AddView(description, MatchWidthWrapHeight());
         root.AddView(_openButton, MatchWidthWrapHeight());
+        root.AddView(_exportButton, MatchWidthWrapHeight());
         root.AddView(_status, MatchWidthWrapHeight());
+        root.AddView(_objectList, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, 0, 1));
 
         SetContentView(root);
     }
@@ -78,6 +102,27 @@ public sealed class MainActivity : Activity
         StartActivityForResult(intent, OpenDocumentsRequest);
     }
 
+    private void CreateExportDocument()
+    {
+        if (_selectedObject is null)
+        {
+            return;
+        }
+
+        var safeName = string.Concat(_selectedObject.Name.Select(character =>
+            Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
+        if (string.IsNullOrWhiteSpace(safeName))
+        {
+            safeName = _selectedObject.TypeName;
+        }
+
+        using var intent = new Intent(Intent.ActionCreateDocument);
+        intent.AddCategory(Intent.CategoryOpenable);
+        intent.SetType(_selectedObject.TypeName == "TextAsset" ? "text/plain" : "application/octet-stream");
+        intent.PutExtra(Intent.ExtraTitle, $"{safeName}_{_selectedObject.PathId}.bin");
+        StartActivityForResult(intent, CreateExportRequest);
+    }
+
     protected override async void OnActivityResult(
         int requestCode,
         Result resultCode,
@@ -85,9 +130,18 @@ public sealed class MainActivity : Activity
     {
         base.OnActivityResult(requestCode, resultCode, data);
 
-        if (requestCode != OpenDocumentsRequest ||
-            resultCode != Result.Ok ||
-            data is null)
+        if (resultCode != Result.Ok || data is null)
+        {
+            return;
+        }
+
+        if (requestCode == CreateExportRequest)
+        {
+            await ExportSelectedObject(data.Data);
+            return;
+        }
+
+        if (requestCode != OpenDocumentsRequest)
         {
             return;
         }
@@ -100,19 +154,27 @@ public sealed class MainActivity : Activity
         }
 
         _openButton.Enabled = false;
+        _exportButton.Enabled = false;
         _status.Text = $"Importing {selectedUris.Count} document(s)…";
 
         try
         {
             var service = new AndroidAssetImportService(ApplicationContext!);
             var newSession = await Task.Run(() => service.LoadUris(selectedUris));
+            var newObjects = await Task.Run(() => newSession.GetObjectSummaries());
 
             _session?.Dispose();
             _session = newSession;
+            _objects = newObjects;
+            _selectedObject = null;
+
+            _objectList.Adapter = new ArrayAdapter<string>(
+                this,
+                Android.Resource.Layout.SimpleListItem1,
+                _objects.Select(item => item.DisplayLabel).ToArray());
 
             _status.Text =
-                $"Loaded files: {_session.Files.Count}\n" +
-                $"Unity objects: {_session.TotalObjectCount}\n" +
+                $"Loaded files: {_session.Files.Count}  •  Unity objects: {_objects.Count}\n" +
                 string.Join("\n", _session.Files.Select(file =>
                     $"{file.FileName} — {file.ObjectCount} objects — Unity {file.UnityVersion}"));
         }
@@ -123,6 +185,39 @@ public sealed class MainActivity : Activity
         finally
         {
             _openButton.Enabled = true;
+        }
+    }
+
+    private async Task ExportSelectedObject(Uri? destinationUri)
+    {
+        if (_selectedObject is null || destinationUri is null || _session is null)
+        {
+            return;
+        }
+
+        _exportButton.Enabled = false;
+        _status.Text = $"Exporting {_selectedObject.Name}…";
+
+        try
+        {
+            var selected = _selectedObject;
+            using var output = ContentResolver?.OpenOutputStream(destinationUri)
+                ?? throw new IOException("Android could not open the selected export destination.");
+
+            await Task.Run(() => _session.WriteObjectPayload(
+                selected.FileName,
+                selected.PathId,
+                output));
+
+            _status.Text = $"Exported: {selected.Name}";
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Export failed: {exception.Message}";
+        }
+        finally
+        {
+            _exportButton.Enabled = _selectedObject is not null;
         }
     }
 
@@ -147,9 +242,7 @@ public sealed class MainActivity : Activity
             result.Add(singleUri);
         }
 
-        return result
-            .DistinctBy(uri => uri.ToString())
-            .ToList();
+        return result.DistinctBy(uri => uri.ToString()).ToList();
     }
 
     protected override void OnDestroy()
