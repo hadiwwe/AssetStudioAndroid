@@ -227,17 +227,10 @@ object UnityTextureDecoder {
             intArrayOf(expand5(r1), expand5(g1), expand5(b1)),
             intArrayOf(expand5(r2), expand5(g2), expand5(b2))
         )
-        val tables = intArrayOf(
-            2, 8, -2, -8,
-            5, 17, -5, -17,
-            9, 29, -9, -29,
-            13, 42, -13, -42,
-            18, 60, -18, -60,
-            24, 80, -24, -80,
-            33, 106, -33, -106,
-            47, 183, -47, -183
-        )
-        val nonOpaqueLargeModifiers = intArrayOf(8, 17, 29, 42, 60, 80, 106, 183)
+        // RGB8A1 uses the punch-through modifier mapping in both opaque
+        // and non-opaque differential blocks; it does not use ETC1's four
+        // signed modifier table. Selector 2 is transparent only when !opaque.
+        val punchthroughModifiers = intArrayOf(8, 17, 29, 42, 60, 80, 106, 183)
         val table0 = ((high ushr 5) and 7).toInt()
         val table1 = ((high ushr 2) and 7).toInt()
         val flip = (high and 1L) != 0L
@@ -248,14 +241,10 @@ object UnityTextureDecoder {
             val bitIndex = x * 4 + y
             val selector = ((((low ushr (bitIndex + 16)) and 1L) shl 1) or
                 ((low ushr bitIndex) and 1L)).toInt()
-            val modifier = if (opaque) {
-                tables[(if (sub == 0) table0 else table1) * 4 + selector]
-            } else {
-                when (selector) {
-                    1 -> nonOpaqueLargeModifiers[if (sub == 0) table0 else table1]
-                    3 -> -nonOpaqueLargeModifiers[if (sub == 0) table0 else table1]
-                    else -> 0
-                }
+            val modifier = when (selector) {
+                1 -> punchthroughModifiers[if (sub == 0) table0 else table1]
+                3 -> -punchthroughModifiers[if (sub == 0) table0 else table1]
+                else -> 0
             }
             intArrayOf(
                 (bases[sub][0] + modifier).coerceIn(0, 255),
