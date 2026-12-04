@@ -419,10 +419,66 @@ public sealed class AndroidAssetSession : IDisposable
             },
             AssetStudio.MonoBehaviour behaviour => BuildMonoBehaviourInfo(behaviour),
             AssetStudio.AnimationClip animationClip => BuildAnimationClipInfo(animationClip),
+            AssetStudio.Mesh mesh => BuildMeshInfo(mesh),
+            AssetStudio.AudioClip audioClip => BuildAudioClipInfo(audioClip),
             _ => throw new ArgumentOutOfRangeException(nameof(assetObject))
         };
 
         return JsonConvert.SerializeObject(data, Formatting.Indented);
+    }
+
+    private static object BuildMeshInfo(AssetStudio.Mesh mesh)
+    {
+        return new
+        {
+            kind = "Mesh",
+            name = mesh.m_Name,
+            vertexCount = mesh.m_VertexCount,
+            vertexComponents = mesh.m_Vertices?.Length ?? 0,
+            normalComponents = mesh.m_Normals?.Length ?? 0,
+            uv0Components = mesh.m_UV0?.Length ?? 0,
+            tangentComponents = mesh.m_Tangents?.Length ?? 0,
+            colorComponents = mesh.m_Colors?.Length ?? 0,
+            triangleIndexCount = mesh.m_Indices?.Count ?? 0,
+            triangleCount = (mesh.m_Indices?.Count ?? 0) / 3,
+            subMeshes = mesh.m_SubMeshes?.Select((subMesh, index) => new
+            {
+                index,
+                topology = subMesh.topology.ToString(),
+                decodedTriangleIndexCount = subMesh.indexCount,
+                firstVertex = subMesh.firstVertex,
+                vertexCount = subMesh.vertexCount,
+                baseVertex = subMesh.baseVertex
+            }),
+            boneCount = mesh.m_BindPose?.Length ?? 0,
+            skinWeightCount = mesh.m_Skin?.Count ?? 0,
+            blendShapeCount = mesh.m_Shapes?.shapes?.Count ?? 0,
+            blendShapeChannels = mesh.m_Shapes?.channels?.Select(channel => channel.name)
+        };
+    }
+
+    private static object BuildAudioClipInfo(AssetStudio.AudioClip clip)
+    {
+        return new
+        {
+            kind = "AudioClip",
+            name = clip.m_Name,
+            durationSeconds = clip.m_Length,
+            frequencyHz = clip.m_Frequency,
+            channels = clip.m_Channels,
+            bitsPerSample = clip.m_BitsPerSample,
+            compressionFormat = clip.m_CompressionFormat.ToString(),
+            loadType = clip.m_LoadType,
+            preloadAudioData = clip.m_PreloadAudioData,
+            loadInBackground = clip.m_LoadInBackground,
+            isTrackerFormat = clip.m_IsTrackerFormat,
+            source = clip.m_Source,
+            sourceOffset = clip.m_Offset,
+            sourceSize = clip.m_Size,
+            legacyFormat = clip.m_Format,
+            legacySoundType = clip.m_Type.ToString(),
+            audioDataBytes = clip.m_AudioData?.Size ?? 0
+        };
     }
 
     private static object BuildAnimationClipInfo(AssetStudio.AnimationClip clip)
