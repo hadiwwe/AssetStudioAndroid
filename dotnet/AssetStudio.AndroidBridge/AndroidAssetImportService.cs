@@ -315,7 +315,7 @@ public sealed class AndroidAssetSession : IDisposable
         byte[] payload = assetObject switch
         {
             AssetStudio.TextAsset textAsset => textAsset.m_Script,
-            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour =>
+            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour or AssetStudio.AnimationClip =>
                 Encoding.UTF8.GetBytes(GetStructuredObjectJson(assetObject)),
             AssetStudio.Texture2D texture => AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
             AssetStudio.Sprite sprite => GetSpritePng(sprite),
@@ -368,7 +368,7 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.AudioClip audioClip =>
                 $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
-            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour =>
+            AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour or AssetStudio.AnimationClip =>
                 $"{safeName}_{item.PathId}.json",
             _ => $"{safeName}_{item.PathId}.bin"
         };
@@ -418,10 +418,83 @@ public sealed class AndroidAssetSession : IDisposable
                 compressedBlobBytes = shader.compressedBlob?.Length ?? 0
             },
             AssetStudio.MonoBehaviour behaviour => BuildMonoBehaviourInfo(behaviour),
+            AssetStudio.AnimationClip animationClip => BuildAnimationClipInfo(animationClip),
             _ => throw new ArgumentOutOfRangeException(nameof(assetObject))
         };
 
         return JsonConvert.SerializeObject(data, Formatting.Indented);
+    }
+
+    private static object BuildAnimationClipInfo(AssetStudio.AnimationClip clip)
+    {
+        return new
+        {
+            kind = "AnimationClip",
+            name = clip.Name,
+            legacy = clip.m_Legacy,
+            compressed = clip.m_Compressed,
+            highQualityCurve = clip.m_UseHighQualityCurve,
+            sampleRate = clip.m_SampleRate,
+            wrapMode = clip.m_WrapMode,
+            rotationCurves = clip.m_RotationCurves?.Select(curve => new
+            {
+                path = curve.path,
+                keyframes = curve.curve?.m_Curve?.Count ?? 0
+            }),
+            compressedRotationCurves = clip.m_CompressedRotationCurves?.Select(curve => new
+            {
+                path = curve.m_Path,
+                timeSamples = curve.m_Times?.m_NumItems ?? 0,
+                valueSamples = curve.m_Values?.m_NumItems ?? 0,
+                slopeSamples = curve.m_Slopes?.m_NumItems ?? 0
+            }),
+            eulerCurves = clip.m_EulerCurves?.Select(curve => new
+            {
+                path = curve.path,
+                keyframes = curve.curve?.m_Curve?.Count ?? 0
+            }),
+            positionCurves = clip.m_PositionCurves?.Select(curve => new
+            {
+                path = curve.path,
+                keyframes = curve.curve?.m_Curve?.Count ?? 0
+            }),
+            scaleCurves = clip.m_ScaleCurves?.Select(curve => new
+            {
+                path = curve.path,
+                keyframes = curve.curve?.m_Curve?.Count ?? 0
+            }),
+            floatCurves = clip.m_FloatCurves?.Select(curve => new
+            {
+                path = curve.path,
+                attribute = curve.attribute,
+                classId = (int)curve.classID,
+                flags = curve.flags,
+                keyframes = curve.curve?.m_Curve?.Count ?? 0,
+                script = curve.script?.Name
+            }),
+            objectReferenceCurves = clip.m_PPtrCurves?.Select(curve => new
+            {
+                path = curve.path,
+                attribute = curve.attribute,
+                classId = curve.classID,
+                flags = curve.flags,
+                keyframes = curve.curve?.Count ?? 0,
+                script = curve.script?.Name
+            }),
+            eventCount = clip.m_Events?.Count ?? 0,
+            events = clip.m_Events?.Select(animationEvent => new
+            {
+                time = animationEvent.time,
+                functionName = animationEvent.functionName,
+                data = animationEvent.data,
+                floatParameter = animationEvent.floatParameter,
+                intParameter = animationEvent.intParameter,
+                messageOptions = animationEvent.messageOptions
+            }),
+            muscleClipSize = clip.m_MuscleClipSize,
+            bindingCount = clip.m_ClipBindingConstant?.genericBindings?.Count ?? 0,
+            note = "Curve metadata and keyframe counts are exported. Compressed muscle data is not reconstructed into a playable animation."
+        };
     }
 
     private static object BuildMonoBehaviourInfo(AssetStudio.MonoBehaviour behaviour)
