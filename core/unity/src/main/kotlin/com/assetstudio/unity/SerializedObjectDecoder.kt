@@ -2,6 +2,8 @@ package com.assetstudio.unity
 
 import java.io.ByteArrayOutputStream
 
+data class SerializedObjectFieldsPreview(val className: String, val fields: Map<String, Any?>, val byteSize: Int)
+
 data class TextAssetPreview(
     val name: String,
     val text: String,
@@ -38,12 +40,65 @@ object SerializedObjectDecoder {
         return TextAssetPreview(name, script.toString(Charsets.UTF_8), script.size)
     }
 
+    fun decodeObjectFields(
+        input: java.io.InputStream,
+        header: SerializedFileHeader,
+        objectInfo: SerializedObjectInfo,
+        typeInfo: SerializedTypeInfo,
+        maxBytes: Int = 128 * 1024 * 1024
+    ): SerializedObjectFieldsPreview {
+        require(typeInfo.typeTree.isNotEmpty()) { "TypeTree is not available for this object" }
+        require(objectInfo.byteSize in 1..maxBytes.toLong()) { "Object exceeds the decode limit" }
+        val raw = ByteArrayOutputStream(objectInfo.byteSize.toInt())
+        SerializedFileReader.copyObjectData(input, raw, header, objectInfo)
+        val root = buildTree(typeInfo.typeTree).firstOrNull()
+            ?: error("Object TypeTree is empty")
+        val cursor = ValueCursor(raw.toByteArray(), header.endian == "Little endian")
+        val values = parseStruct(root, cursor)
+        return SerializedObjectFieldsPreview(
+            UnityClassNames.nameOf(objectInfo.classId ?: typeInfo.classId),
+            values,
+            raw.size()
+        )
+    }
+
+    fun extractMediaPayload(
+        input: java.io.InputStream,
+        header: SerializedFileHeader,
+        objectInfo: SerializedObjectInfo,
+        typeInfo: SerializedTypeInfo
+    ): Pair<String, ByteArray> {
+        val preview = decodeObjectFields(input, header, objectInfo, typeInfo)
+        val names = when (UnityAssetFeatureSupport.kindOf(objectInfo.classId ?: typeInfo.classId)) {
+            UnityAssetKind.AUDIO -> listOf("m_AudioData", "m_AudioDataRaw", "audio data")
+            else -> listOf("m_ImageData", "image data", "m_TextureData")
+        }
+        val payload = names.firstNotNullOfOrNull { findField(preview.fields, it) }
+            ?: findFirstByteArray(preview.fields)
+            ?: error("No binary media payload field was found in the TypeTree data")
+        require(payload.isNotEmpty()) { "Media payload is empty" }
+        val format = UnityAssetFeatureSupport.detectPayloadFormat(payload) ?: "Unity raw/compressed data"
+        return format to payload
+    }
+
+    private fun findFirstByteArray(value: Any?): ByteArray? {
+        when (value) {
+            is ByteArray -> if (value.isNotEmpty()) return value
+            is Map<*, *> -> value.values.forEach { findFirstByteArray(it)?.let { found -> return found } }
+            is List<*> -> value.forEach { findFirstByteArray(it)?.let { found -> return found } }
+        }
+        return null
+    }
+
     private fun findField(value: Any?, fieldName: String): Any? {
-        if (value !is Map<*, *>) return null
-        if (value.containsKey(fieldName)) return value[fieldName]
-        value.values.forEach { child ->
-            val found = findField(child, fieldName)
-            if (found != null) return found
+        if (value is Map<*, *>) {
+            if (value.containsKey(fieldName)) return value[fieldName]
+            value.values.forEach { child ->
+                val found = findField(child, fieldName)
+                if (found != null) return found
+            }
+        } else if (value is List<*>) {
+            value.forEach { child -> findField(child, fieldName)?.let { return it } }
         }
         return null
     }
@@ -97,8 +152,11 @@ object SerializedObjectDecoder {
                 val dataNode = node.children.firstOrNull { it.info.fieldName == "data" }
                     ?: node.children.lastOrNull()
                     ?: error("Array TypeTree has no data node")
-                repeat(count) { parseValue(dataNode, cursor) }
-                count
+                require(count <= 16 * 1024 * 1024) { "Array is too large to decode safely" }
+                val values = ArrayList<Any?>(count)
+                repeat(count) { values += parseValue(dataNode, cursor) }
+                if (values.all { it is Int && it in 0..255 }) ByteArray(values.size) { values[it] as Int.toByte() }
+                else values
             }
             "bool" -> cursor.u8() != 0
             "char", "UInt8", "unsigned char" -> cursor.u8()
