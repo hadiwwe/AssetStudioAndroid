@@ -9,11 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="../../third_party/assetstudio/AssetStudio/AssetStudio.csproj" />
     <PackageReference Include="Kyaru.Texture2DDecoder" Version="0.17.0" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../third_party/assetstudio/AssetStudio.Utility/Texture2DConverter.cs" Link="Upstream/Texture2DConverter.cs" />
     <Compile Include="../../third_party/assetstudio/AssetStudio.Utility/Texture2DSwitchDeswizzler.cs" Link="Upstream/Texture2DSwitchDeswizzler.cs" />
-    <Compile Include="../../third_party/assetstudio/AssetStudio.Utility/Texture2DExtensions.cs" Link="Upstream/Texture2DExtensions.cs" />
   </ItemGroup>
 </Project>
