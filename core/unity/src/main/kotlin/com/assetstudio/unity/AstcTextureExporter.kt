@@ -28,6 +28,45 @@ object AstcTextureExporter {
 
     fun isAstcFormat(textureFormat: Int): Boolean = blockSize(textureFormat) != null
 
+    fun formatLabel(textureFormat: Int): String? {
+        val block = blockSize(textureFormat) ?: return null
+        val profile = if (textureFormat in 66..71) "HDR" else "LDR"
+        return "ASTC ${block.x}x${block.y} $profile"
+    }
+
+    /** Wrap the selected Unity mip payload in a standalone .astc container. */
+    fun createFromUnityTexture(
+        fields: Map<String, Any?>,
+        payload: ByteArray,
+        mipLevel: Int = 0
+    ): ByteArray? {
+        val width = fields.intField("m_Width") ?: return null
+        val height = fields.intField("m_Height") ?: return null
+        val format = fields.intField("m_TextureFormat") ?: return null
+        val block = blockSize(format) ?: return null
+        val mipCount = (fields.intField("m_MipCount") ?: 1).coerceIn(1, MAX_MIP_LEVELS)
+        if (width <= 0 || height <= 0 || mipLevel !in 0 until mipCount) return null
+
+        var offset = 0L
+        var mipWidth = width
+        var mipHeight = height
+        repeat(mipLevel) {
+            val blocksX = (mipWidth.toLong() + block.x - 1L) / block.x
+            val blocksY = (mipHeight.toLong() + block.y - 1L) / block.y
+            offset += blocksX * blocksY * 16L
+            if (offset > payload.size) return null
+            mipWidth = (mipWidth shr 1).coerceAtLeast(1)
+            mipHeight = (mipHeight shr 1).coerceAtLeast(1)
+        }
+        val blocksX = (mipWidth.toLong() + block.x - 1L) / block.x
+        val blocksY = (mipHeight.toLong() + block.y - 1L) / block.y
+        val size = blocksX * blocksY * 16L
+        if (size <= 0L || size > MAX_COMPRESSED_BYTES || offset + size > payload.size ||
+            offset > Int.MAX_VALUE) return null
+        val mipPayload = payload.copyOfRange(offset.toInt(), (offset + size).toInt())
+        return createAstcFile(mipWidth, mipHeight, block, mipPayload)
+    }
+
     /** Build a standard 2D ASTC file for one mip level. */
     fun createAstcFile(
         width: Int,
