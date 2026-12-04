@@ -39,6 +39,26 @@ class AstcTextureExporterTest {
     }
 
     @Test
+    fun wrapsSelectedUnityMipLevelWithCorrectDimensionsAndOffset() {
+        val payload = ByteArray(80) { (it and 0xff).toByte() }
+        val astc = assertNotNull(
+            AstcTextureExporter.createFromUnityTexture(
+                mapOf(
+                    "m_Width" to 8,
+                    "m_Height" to 8,
+                    "m_MipCount" to 2,
+                    "m_TextureFormat" to 48
+                ),
+                payload,
+                mipLevel = 1
+            )
+        )
+        assertEquals(4, astc[7].toInt() and 0xff)
+        assertEquals(4, astc[10].toInt() and 0xff)
+        assertContentEquals(payload.copyOfRange(64, 80), astc.copyOfRange(16, 32))
+    }
+
+    @Test
     fun rejectsIncorrectAstcBlockPayloadLength() {
         assertNull(
             AstcTextureExporter.createAstcFile(
