@@ -320,7 +320,7 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.Texture2D texture => AssetStudio.Android.Imaging.TexturePreviewEncoder.EncodePng(texture),
             AssetStudio.Sprite sprite => GetSpritePng(sprite),
             AssetStudio.Mesh mesh => Encoding.UTF8.GetBytes(EncodeMeshObj(mesh)),
-            AssetStudio.AudioClip audioClip => audioClip.m_AudioData.GetData(),
+            AssetStudio.AudioClip audioClip => GetAudioPayload(audioClip),
             _ => assetObject.GetRawData()
         };
 
@@ -363,7 +363,7 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.Sprite => $"{safeName}_{item.PathId}.png",
             AssetStudio.Mesh => $"{safeName}_{item.PathId}.obj",
             AssetStudio.AudioClip audioClip =>
-                $"{safeName}_{item.PathId}{GetAudioExtension(audioClip.m_CompressionFormat)}",
+                $"{safeName}_{item.PathId}{GetAudioExtension(audioClip)}",
             AssetStudio.TextAsset => $"{safeName}_{item.PathId}.txt",
             AssetStudio.Material or AssetStudio.Shader or AssetStudio.MonoBehaviour or AssetStudio.AnimationClip =>
                 $"{safeName}_{item.PathId}.json",
@@ -858,12 +858,13 @@ public sealed class AndroidAssetSession : IDisposable
         return string.IsNullOrWhiteSpace(safeName) ? "unity_asset" : safeName;
     }
 
-    private static string GetAudioExtension(AssetStudio.AudioCompressionFormat format) =>
-        format switch
+    private static string GetAudioExtension(AssetStudio.AudioClip clip) =>
+        clip.m_CompressionFormat switch
         {
             AssetStudio.AudioCompressionFormat.Vorbis => ".ogg",
             AssetStudio.AudioCompressionFormat.MP3 => ".mp3",
             AssetStudio.AudioCompressionFormat.AAC => ".aac",
+            AssetStudio.AudioCompressionFormat.PCM when CanWrapPcmAsWav(clip) => ".wav",
             AssetStudio.AudioCompressionFormat.PCM => ".pcm",
             AssetStudio.AudioCompressionFormat.ADPCM => ".adpcm",
             AssetStudio.AudioCompressionFormat.ATRAC9 => ".at9",
@@ -873,6 +874,48 @@ public sealed class AndroidAssetSession : IDisposable
             AssetStudio.AudioCompressionFormat.HEVAG => ".hevag",
             _ => ".audiodata"
         };
+
+    private static bool CanWrapPcmAsWav(AssetStudio.AudioClip clip) =>
+        clip.m_Frequency > 0 &&
+        clip.m_Channels is > 0 and <= 32 &&
+        clip.m_BitsPerSample is 8 or 16 or 24 or 32;
+
+    private static byte[] GetAudioPayload(AssetStudio.AudioClip clip)
+    {
+        var audioData = clip.m_AudioData?.GetData() ?? Array.Empty<byte>();
+        if (clip.m_CompressionFormat != AssetStudio.AudioCompressionFormat.PCM ||
+            !CanWrapPcmAsWav(clip))
+        {
+            return audioData;
+        }
+
+        var blockAlign = checked((ushort)(clip.m_Channels * (clip.m_BitsPerSample / 8)));
+        var byteRate = checked((uint)(clip.m_Frequency * blockAlign));
+        if (blockAlign == 0 || audioData.Length % blockAlign != 0)
+        {
+            throw new InvalidDataException(
+                "PCM audio data does not contain complete sample frames; WAV export was stopped.");
+        }
+
+        using var output = new MemoryStream(checked(44 + audioData.Length));
+        using var writer = new BinaryWriter(output, Encoding.ASCII, leaveOpen: true);
+        writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+        writer.Write(checked((uint)(36 + audioData.Length)));
+        writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+        writer.Write(Encoding.ASCII.GetBytes("fmt "));
+        writer.Write(16u);
+        writer.Write((ushort)1); // WAVE_FORMAT_PCM
+        writer.Write(checked((ushort)clip.m_Channels));
+        writer.Write(checked((uint)clip.m_Frequency));
+        writer.Write(byteRate);
+        writer.Write(blockAlign);
+        writer.Write(checked((ushort)clip.m_BitsPerSample));
+        writer.Write(Encoding.ASCII.GetBytes("data"));
+        writer.Write(checked((uint)audioData.Length));
+        writer.Write(audioData);
+        writer.Flush();
+        return output.ToArray();
+    }
 
     private void ThrowIfDisposed()
     {
