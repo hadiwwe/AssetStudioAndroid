@@ -31,9 +31,16 @@ FBX wrapper, or Windows native decoder package. Unsupported formats return a
 clear error instead of a misleading image.
 
 AudioClip payloads are exported in their matching encoded format where known.
-PCM and other raw codecs are not transcoded to WAV. Game-specific profiles,
-browsing filters, persistent URI permissions, and large-file streaming remain
-follow-up work.
+PCM and other raw codecs are not transcoded to WAV. Mesh objects are exported
+as OBJ with vertex positions, UV0, normals, and validated triangle indices;
+invalid or incomplete geometry is reported instead of silently producing an
+empty model. External-reference matching normalizes path separators and
+compares imported basenames to reduce false unresolved-dependency reports.
+If an import fails partway through parsing, the partially initialized
+AssetStudio manager is cleared before staged cache files are removed.
+
+Game-specific profiles, persistent URI permissions, and large-file streaming
+remain follow-up work.
 
 ## Build without creating an APK
 
