@@ -31,12 +31,13 @@ class MainActivity : ComponentActivity() {
 
 private data class FileResult(val uri: Uri, val name: String, val inspection: UnityInspection?, val error: String? = null)
 private data class PendingSerializedExport(
-    val uri: Uri,
+    val uri: Uri?,
+    val sourceBytes: ByteArray?,
     val header: SerializedFileHeader,
     val objectInfo: SerializedObjectInfo
 )
-private data class PendingArchiveExport(val uri: Uri, val entryName: String)
-private data class PendingRawExport(val uri: Uri, val fileName: String)
+private data class PendingArchiveExport(val uri: Uri?, val sourceBytes: ByteArray?, val entryName: String)
+private data class PendingRawExport(val uri: Uri?, val sourceBytes: ByteArray?, val fileName: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,9 @@ private fun AssetStudioApp() {
     var pendingSerialized by remember { mutableStateOf<PendingSerializedExport?>(null) }
     var pendingArchive by remember { mutableStateOf<PendingArchiveExport?>(null) }
     var pendingRaw by remember { mutableStateOf<PendingRawExport?>(null) }
+    var nestedInspection by remember { mutableStateOf<UnityInspection?>(null) }
+    var nestedName by remember { mutableStateOf<String?>(null) }
+    var nestedBytes by remember { mutableStateOf<ByteArray?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -70,6 +74,40 @@ private fun AssetStudioApp() {
         }
     }
 
+    fun openArchiveEntry(parent: FileResult, entryName: String) {
+        if (busy) return
+        busy = true
+        status = "در حال بازکردن $entryName …"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = context.contentResolver.openInputStream(parent.uri)
+                        ?: error("Cannot open archive")
+                    source.use { ArchiveEntryExtractor.readEntry(it, entryName) }
+                }
+            }
+            result.fold(
+                { bytes ->
+                    val inspected = runCatching {
+                        AssetInputInspector.inspect(entryName, java.io.ByteArrayInputStream(bytes))
+                    }
+                    inspected.fold(
+                        { inspection ->
+                            nestedBytes = bytes
+                            nestedName = entryName
+                            nestedInspection = inspection
+                            bundle = (inspection as? UnityInspection.UnityFs)?.bundle
+                            status = "محتوای داخلی باز شد: $entryName"
+                        },
+                        { error -> status = "خطا در بررسی فایل داخلی: ${error.message ?: "unknown"}" }
+                    )
+                },
+                { error -> status = "خطا در بازکردن آرشیو: ${error.message ?: "unknown"}" }
+            )
+            busy = false
+        }
+    }
+
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             busy = true
@@ -78,6 +116,9 @@ private fun AssetStudioApp() {
                 val scanned = inspectUris(uris)
                 files = scanned
                 selected = if (scanned.isEmpty()) -1 else 0
+                nestedInspection = null
+                nestedName = null
+                nestedBytes = null
                 bundle = (scanned.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
                 busy = false
                 status = "بررسی تمام شد: ${scanned.size} فایل"
@@ -131,6 +172,9 @@ private fun AssetStudioApp() {
                 val results = inspectUris(scannedUris)
                 files = results
                 selected = if (results.isEmpty()) -1 else 0
+                nestedInspection = null
+                nestedName = null
+                nestedBytes = null
                 bundle = (results.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
                 busy = false
                 status = "اسکن پوشه تمام شد؛ ${results.size} فایل قابل بررسی پیدا شد."
@@ -171,7 +215,8 @@ private fun AssetStudioApp() {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                        val input = pendingExport.sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                            ?: pendingExport.uri?.let { context.contentResolver.openInputStream(it) }
                             ?: error("Cannot open source SerializedFile")
                         val output = context.contentResolver.openOutputStream(target)
                             ?: error("Cannot open destination")
@@ -204,7 +249,8 @@ private fun AssetStudioApp() {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                        val input = pendingExport.sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                            ?: pendingExport.uri?.let { context.contentResolver.openInputStream(it) }
                             ?: error("Cannot open source archive")
                         val output = context.contentResolver.openOutputStream(target)
                             ?: error("Cannot open destination")
@@ -234,7 +280,8 @@ private fun AssetStudioApp() {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                        val input = pendingExport.sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                            ?: pendingExport.uri?.let { context.contentResolver.openInputStream(it) }
                             ?: error("Cannot open source file")
                         val output = context.contentResolver.openOutputStream(target)
                             ?: error("Cannot open destination")
@@ -268,6 +315,7 @@ private fun AssetStudioApp() {
     }
 
     val current = files.getOrNull(selected)
+    val activeInspection = nestedInspection ?: current?.inspection
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF80CBC4), secondary = Color(0xFFFFB74D),
         background = Color(0xFF0D1117), surface = Color(0xFF161B22)
@@ -325,6 +373,9 @@ private fun AssetStudioApp() {
                                 },
                                 modifier = Modifier.clickable {
                                     selected = index
+                                    nestedInspection = null
+                                    nestedName = null
+                                    nestedBytes = null
                                     bundle = (file.inspection as? UnityInspection.UnityFs)?.bundle
                                 }
                             )
@@ -332,7 +383,16 @@ private fun AssetStudioApp() {
                         }
                     }
                 }
-                when (val info = current?.inspection) {
+                if (nestedInspection != null) {
+                    Text("داخل آرشیو: ${nestedName ?: ""}", style = MaterialTheme.typography.titleSmall)
+                    OutlinedButton(onClick = {
+                        nestedInspection = null
+                        nestedName = null
+                        nestedBytes = null
+                        bundle = (current?.inspection as? UnityInspection.UnityFs)?.bundle
+                    }, enabled = !busy) { Text("بازگشت به آرشیو") }
+                }
+                when (val info = activeInspection) {
                     is UnityInspection.UnityFs -> {
                         Text("Bundle entries (${info.bundle.nodes.size})", style = MaterialTheme.typography.titleMedium)
                         Text("Unity ${info.bundle.header.engineVersion} • Format ${info.bundle.header.formatVersion}")
@@ -359,9 +419,10 @@ private fun AssetStudioApp() {
                             items(info.entries) { path ->
                                 ListItem(
                                     headlineContent = { Text(path, maxLines = 2) },
+                                    modifier = Modifier.clickable { current?.let { openArchiveEntry(it, path) } },
                                     trailingContent = {
                                         TextButton(enabled = !busy, onClick = {
-                                            pendingArchive = PendingArchiveExport(current!!.uri, path)
+                                            pendingArchive = PendingArchiveExport(current!!.uri, null, path)
                                             archiveExporter.launch(path.substringAfterLast('/').ifBlank { "unity_asset.bin" })
                                         }) { Text("EXPORT") }
                                     }
@@ -377,9 +438,41 @@ private fun AssetStudioApp() {
                             items(info.info.entries) { name ->
                                 ListItem(
                                     headlineContent = { Text(name, maxLines = 2) },
+                                    modifier = Modifier.clickable {
+                                        if (nestedBytes == null) current?.let { openArchiveEntry(it, name) }
+                                        else {
+                                            val parent = current
+                                            if (parent != null) {
+                                                val source = java.io.ByteArrayInputStream(nestedBytes)
+                                                busy = true
+                                                status = "در حال بازکردن $name …"
+                                                scope.launch {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        runCatching { ArchiveEntryExtractor.readEntry(source, name) }
+                                                    }
+                                                    result.fold(
+                                                        { bytes ->
+                                                            val inspected = runCatching {
+                                                                AssetInputInspector.inspect(name, java.io.ByteArrayInputStream(bytes))
+                                                            }
+                                                            inspected.fold(
+                                                                { nestedBytes = bytes; nestedName = name; nestedInspection = it
+                                                                  bundle = (it as? UnityInspection.UnityFs)?.bundle },
+                                                                { status = "خطا: ${it.message ?: "unknown"}" }
+                                                            )
+                                                        },
+                                                        { status = "خطا: ${it.message ?: "unknown"}" }
+                                                    )
+                                                    busy = false
+                                                }
+                                            }
+                                        }
+                                    },
                                     trailingContent = {
                                         TextButton(enabled = !busy, onClick = {
-                                            pendingArchive = PendingArchiveExport(current!!.uri, name)
+                                            pendingArchive = PendingArchiveExport(
+                                                if (nestedBytes == null) current!!.uri else null, nestedBytes, name
+                                            )
                                             archiveExporter.launch(name.substringAfterLast('/').ifBlank { "archive_entry.bin" })
                                         }) { Text("EXPORT") }
                                     }
@@ -415,7 +508,9 @@ private fun AssetStudioApp() {
                                             TextButton(
                                                 enabled = !busy && obj.byteSize <= 512L * 1024 * 1024,
                                                 onClick = {
-                                                    pendingSerialized = PendingSerializedExport(current!!.uri, h, obj)
+                                                    pendingSerialized = PendingSerializedExport(
+                                                        if (nestedBytes == null) current!!.uri else null, nestedBytes, h, obj
+                                                    )
                                                     serializedExporter.launch("object_${obj.pathId}_${obj.classId ?: obj.typeId}.bin")
                                                 }
                                             ) { Text("EXPORT") }
@@ -433,7 +528,9 @@ private fun AssetStudioApp() {
                             enabled = !busy && current != null,
                             onClick = {
                                 val file = current ?: return@OutlinedButton
-                                pendingRaw = PendingRawExport(file.uri, file.name)
+                                pendingRaw = PendingRawExport(
+                                    if (nestedBytes == null) file.uri else null, nestedBytes, file.name
+                                )
                                 rawExporter.launch(file.name.substringAfterLast('/').ifBlank { "exported_file.bin" })
                             }
                         ) { Text("استخراج فایل اصلی") }
