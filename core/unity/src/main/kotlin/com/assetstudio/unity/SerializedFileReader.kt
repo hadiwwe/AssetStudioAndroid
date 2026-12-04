@@ -31,7 +31,7 @@ data class SerializedObjectInfo(
     val scriptTypeIndex: Int? = null
 )
 
-data class SerializedFileHeader(
+data class SerializedExternalReference(\n    val guid: String,\n    val type: Int,\n    val path: String\n)\n\ndata class SerializedFileHeader(
     val metadataSize: Long,
     val fileSize: Long,
     val formatVersion: Long,
