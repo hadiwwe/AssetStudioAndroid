@@ -24,10 +24,10 @@ class PackedVectorDecoderTest {
 
     @Test
     fun decodesIdentityQuaternion() {
-        // flags=3 (omit W), then X=Y=Z=0 encoded at 10 bits each (value 511/512).
+        // flags=3 (omit W); X uses 9 bits, Y/Z use 10 bits, all at their zero midpoint.
         val bits = BitPacker()
         bits.write(3, 3)
-        bits.write(512, 10)
+        bits.write(256, 9)
         bits.write(512, 10)
         bits.write(512, 10)
         val q = PackedVectorDecoder.unpackQuaternions(bits.toByteArray(), 1).single()
