@@ -65,10 +65,38 @@ object UnityFsReader {
                 val written=LZ4Factory.fastestInstance().safeDecompressor().decompress(input,0,input.size,output,0,output.size)
                 require(written==size) { "LZ4 size mismatch" }
             }
-            1 -> throw UnsupportedOperationException("UnityFS LZMA is not implemented")
+            1 -> decodeLzma(input, size)
             else -> throw UnsupportedOperationException("Unsupported compression: $compression")
         }
     }
+    private fun decodeLzma(input: ByteArray, expectedSize: Int): ByteArray {
+        require(input.size >= 5) { "Truncated UnityFS LZMA block" }
+        val properties = input[0]
+        val dictionarySize = (input[1].toInt() and 0xff) or
+            ((input[2].toInt() and 0xff) shl 8) or
+            ((input[3].toInt() and 0xff) shl 16) or
+            ((input[4].toInt() and 0xff) shl 24)
+        require(dictionarySize in 4096..(256 * 1024 * 1024)) { "Invalid LZMA dictionary size" }
+        val decoder = org.tukaani.xz.LZMAInputStream(
+            java.io.ByteArrayInputStream(input, 5, input.size - 5),
+            expectedSize.toLong(),
+            properties,
+            dictionarySize
+        )
+        return decoder.use { stream ->
+            val output = ByteArray(expectedSize)
+            var offset = 0
+            while (offset < expectedSize) {
+                val count = stream.read(output, offset, expectedSize - offset)
+                if (count < 0) break
+                if (count == 0) continue
+                offset += count
+            }
+            require(offset == expectedSize) { "LZMA output size mismatch: expected $expectedSize, got $offset" }
+            output
+        }
+    }
+
     private fun readBounded(input:InputStream,max:Int):ByteArray {
         val out=ByteArrayOutputStream(); val buf=ByteArray(65536); var total=0
         while(true) { val n=input.read(buf); if(n<0) break; total+=n; require(total<=max) { "Input exceeds memory limit" }; out.write(buf,0,n) }
