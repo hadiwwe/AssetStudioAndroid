@@ -312,9 +312,10 @@ private fun AssetStudioApp() {
                         }
                     }
                     is UnityInspection.Apk -> {
-                        Text("Unity paths in APK", style = MaterialTheme.typography.titleMedium)
+                        Text("محتویات APK • ${info.totalEntries} فایل", style = MaterialTheme.typography.titleMedium)
+                        Text("Unity candidates: ${info.unityCandidates.size} • نمایش حداکثر ${info.entries.size} ورودی")
                         LazyColumn(Modifier.weight(0.62f)) {
-                            items(info.unityCandidates) { path ->
+                            items(info.entries) { path ->
                                 ListItem(
                                     headlineContent = { Text(path, maxLines = 2) },
                                     trailingContent = {
