@@ -6,7 +6,7 @@ import java.util.zip.DeflaterOutputStream
 
 /**
  * Decodes selected block-compressed Unity Texture2D payloads into a standalone PNG.
- * Supports DXT1 (10), DXT5 (12), ETC1 RGB (34), and the ETC1-compatible base modes of ETC2 RGB (45).
+ * Supports DXT1 (10), DXT5 (12), ETC1 RGB (34), ETC2 RGB (45), and ETC2 RGBA8 (47).
  */
 object UnityTextureDecoder {
     private const val MAX_PIXELS = 16_000_000L
@@ -18,7 +18,7 @@ object UnityTextureDecoder {
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blockBytes = when (format) {
             10, 34, 45 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB
-            12 -> 16     // DXT5 / BC3
+            12, 47 -> 16     // DXT5 / BC3
             else -> return null
         }
         val blocksX = (width + 3) / 4
@@ -30,13 +30,18 @@ object UnityTextureDecoder {
         var offset = 0
         for (by in 0 until blocksY) {
             for (bx in 0 until blocksX) {
-                val colorsOffset = offset + if (format == 12) 8 else 0
+                val colorsOffset = offset + if (format == 12 || format == 47) 8 else 0
                 val colors = when (format) {
                     34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
                     45 -> runCatching { decodeEtc2Block(payload, offset) }.getOrNull() ?: return null
+                    47 -> runCatching { decodeEtc2Block(payload, colorsOffset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
-                val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
+                val alphas = when (format) {
+                    12 -> decodeAlphaBlock(payload, offset)
+                    47 -> runCatching { decodeEacAlphaBlock(payload, offset) }.getOrNull() ?: return null
+                    else -> null
+                }
                 for (py in 0 until 4) {
                     for (px in 0 until 4) {
                         val x = bx * 4 + px
@@ -297,6 +302,51 @@ object UnityTextureDecoder {
             palette[index].copyOf()
         }
     }
+
+    /**
+     * Decodes the 8-bit alpha block used by ETC2 RGBA8 (TextureFormat 47).
+     * Selector order is x * 4 + y, with the first selector in bits 47..45.
+     * Unlike EAC R11, a zero multiplier produces the unmodified base alpha.
+     */
+    internal fun decodeEacAlphaBlock(data: ByteArray, offset: Int): IntArray {
+        require(offset >= 0 && offset + 8 <= data.size) { "Truncated EAC alpha block" }
+        val base = u8(data, offset)
+        val tableMultiplier = u8(data, offset + 1)
+        val tableIndex = tableMultiplier and 0x0f
+        val multiplier = tableMultiplier ushr 4
+        val table = EAC_MODIFIERS[tableIndex]
+        var selectors = 0L
+        for (i in 0 until 6) {
+            selectors = (selectors shl 8) or u8(data, offset + 2 + i).toLong()
+        }
+        return IntArray(16) { pixel ->
+            val x = pixel % 4
+            val y = pixel / 4
+            val selectorIndex = x * 4 + y
+            val shift = 45 - selectorIndex * 3
+            val selector = ((selectors ushr shift) and 7L).toInt()
+            (base + table[selector] * multiplier).coerceIn(0, 255)
+        }
+    }
+
+    private val EAC_MODIFIERS = arrayOf(
+        intArrayOf(-3, -6, -9, -15, 2, 5, 8, 14),
+        intArrayOf(-3, -7, -10, -13, 2, 6, 9, 12),
+        intArrayOf(-2, -5, -8, -13, 1, 4, 7, 12),
+        intArrayOf(-2, -4, -6, -13, 1, 3, 5, 12),
+        intArrayOf(-3, -6, -8, -12, 2, 5, 7, 11),
+        intArrayOf(-3, -7, -9, -11, 2, 6, 8, 10),
+        intArrayOf(-4, -7, -8, -11, 3, 6, 7, 10),
+        intArrayOf(-3, -5, -8, -11, 2, 4, 7, 10),
+        intArrayOf(-2, -6, -8, -10, 1, 5, 7, 9),
+        intArrayOf(-2, -5, -8, -10, 1, 4, 7, 9),
+        intArrayOf(-2, -4, -8, -10, 1, 3, 7, 9),
+        intArrayOf(-2, -5, -7, -10, 1, 4, 6, 9),
+        intArrayOf(-3, -4, -7, -10, 2, 3, 6, 9),
+        intArrayOf(-1, -2, -3, -10, 0, 1, 2, 9),
+        intArrayOf(-4, -6, -8, -9, 3, 5, 7, 8),
+        intArrayOf(-3, -5, -7, -9, 2, 4, 6, 8)
+    )
 
     private fun decodeAlphaBlock(data: ByteArray, offset: Int): IntArray {
         val a0 = u8(data, offset)
