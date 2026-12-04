@@ -511,9 +511,9 @@ private fun AssetStudioApp() {
                             onClick = {
                                 val file = current ?: return@OutlinedButton
                                 pendingRaw = PendingRawExport(
-                                    if (nestedBytes == null) file.uri else null, nestedBytes, file.name
+                                    if (nestedBytes == null) file.uri else null, nestedBytes, nestedName ?: file.name
                                 )
-                                rawExporter.launch(file.name.substringAfterLast('/').ifBlank { "exported_file.bin" })
+                                rawExporter.launch((nestedName ?: file.name).substringAfterLast('/').ifBlank { "exported_file.bin" })
                             }
                         ) { Text("استخراج فایل اصلی") }
                     }
