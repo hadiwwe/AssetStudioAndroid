@@ -769,6 +769,39 @@ private fun AssetStudioApp() {
                                                         }
                                                     }) { Text("JSON") }
                                                 }
+                                                if (resolvedClassId == 74 && typeInfo?.typeTree?.isNotEmpty() == true) {
+                                                    TextButton(enabled = !busy, onClick = {
+                                                        val sourceBytes = nestedBytes
+                                                        val sourceUri = if (sourceBytes == null) current!!.uri else null
+                                                        busy = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
+                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
+                                                                        ?: error("Cannot open SerializedFile")
+                                                                    val decoded = source.use {
+                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
+                                                                    }
+                                                                    AnimationClipExporter.export(decoded.fields)
+                                                                }
+                                                            }
+                                                            result.fold(
+                                                                { json ->
+                                                                    pendingMediaExport = PendingMediaExport(
+                                                                        "animation_${obj.pathId}_curves.json",
+                                                                        json.toByteArray(Charsets.UTF_8),
+                                                                        "Animation Curves • JSON"
+                                                                    )
+                                                                    status = "منحنی‌های انیمیشن استخراج شدند؛ فایل JSON آمادهٔ ذخیره است."
+                                                                    mediaExporter.launch(pendingMediaExport!!.fileName)
+                                                                },
+                                                                { status = "استخراج منحنی‌های انیمیشن ناموفق بود: ${it.message ?: "ساختار پشتیبانی نمی‌شود"}" }
+                                                            )
+                                                            busy = false
+                                                        }
+                                                    }) { Text("CURVES") }
+                                                }
                                                 if (resolvedClassId == 43 && typeInfo?.typeTree?.isNotEmpty() == true) {
                                                     TextButton(enabled = !busy, onClick = {
                                                         val sourceBytes = nestedBytes
