@@ -757,6 +757,7 @@ public sealed class AndroidAssetSession : IDisposable
                     indices,
                     indexOffset,
                     subMeshIndexCount,
+                    subMesh.baseVertex,
                     mesh.m_VertexCount,
                     hasUv,
                     hasNormals,
@@ -771,6 +772,7 @@ public sealed class AndroidAssetSession : IDisposable
                 indices,
                 0,
                 indices.Count,
+                0,
                 mesh.m_VertexCount,
                 hasUv,
                 hasNormals,
@@ -790,6 +792,7 @@ public sealed class AndroidAssetSession : IDisposable
         IReadOnlyList<uint> indices,
         int offset,
         int count,
+        uint baseVertex,
         int vertexCount,
         bool hasUv,
         bool hasNormals,
@@ -798,9 +801,11 @@ public sealed class AndroidAssetSession : IDisposable
         var end = offset + count;
         for (var i = offset; i + 2 < end; i += 3)
         {
-            var a = (ulong)indices[i] + 1;
-            var b = (ulong)indices[i + 1] + 1;
-            var c = (ulong)indices[i + 2] + 1;
+            // Unity stores submesh indices relative to baseVertex on newer
+            // serialized versions; AssetStudio exposes the raw decoded indices.
+            var a = (ulong)indices[i] + baseVertex + 1;
+            var b = (ulong)indices[i + 1] + baseVertex + 1;
+            var c = (ulong)indices[i + 2] + baseVertex + 1;
             if (a > (ulong)vertexCount || b > (ulong)vertexCount || c > (ulong)vertexCount)
             {
                 continue;
