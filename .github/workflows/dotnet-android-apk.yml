@@ -1,0 +1,51 @@
+name: .NET Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/dotnet-android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with pinned upstream AssetStudio source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install .NET for Android workload
+        run: dotnet workload install android
+
+      - name: Build installable debug APK
+        run: dotnet publish dotnet/AssetStudio.AndroidApp/AssetStudio.AndroidApp.csproj --configuration Debug --framework net10.0-android -p:AndroidBuildApplicationPackage=true -p:AndroidPackageFormats=apk
+
+      - name: Locate generated APK
+        id: apk
+        shell: bash
+        run: |
+          APK="$(find dotnet/AssetStudio.AndroidApp/bin/Debug/net10.0-android -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "No APK was produced by the .NET Android publish step."
+            find dotnet/AssetStudio.AndroidApp/bin/Debug/net10.0-android -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AssetStudio-dotnet-debug-apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
