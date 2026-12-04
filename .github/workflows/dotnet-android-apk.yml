@@ -26,26 +26,50 @@ jobs:
       - name: Install .NET for Android workload
         run: dotnet workload install android
 
-      - name: Build installable debug APK
-        run: dotnet publish dotnet/AssetStudio.AndroidApp/AssetStudio.AndroidApp.csproj --configuration Debug --framework net10.0-android -p:AndroidBuildApplicationPackage=true -p:AndroidPackageFormats=apk
+      - name: Create temporary APK signing key
+        shell: bash
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/assetstudio-debug.keystore" \
+            -storepass "android" \
+            -keypass "android" \
+            -alias "assetstudio" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AssetStudio Debug,O=AssetStudio,C=US"
 
-      - name: Locate generated APK
-        id: apk
+      - name: Build and sign installable debug APK
+        run: |
+          dotnet publish dotnet/AssetStudio.AndroidApp/AssetStudio.AndroidApp.csproj \
+            --configuration Debug \
+            --framework net10.0-android \
+            -p:AndroidBuildApplicationPackage=true \
+            -p:AndroidPackageFormats=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/assetstudio-debug.keystore" \
+            -p:AndroidSigningKeyAlias=assetstudio \
+            -p:AndroidSigningKeyPass=android \
+            -p:AndroidSigningStorePass=android
+
+      - name: Verify APK signature
         shell: bash
         run: |
           APK="$(find dotnet/AssetStudio.AndroidApp/bin/Debug/net10.0-android -type f -name '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
-            echo "No APK was produced by the .NET Android publish step."
-            find dotnet/AssetStudio.AndroidApp/bin/Debug/net10.0-android -maxdepth 3 -type f | head -100
+            echo "No APK was produced."
             exit 1
           fi
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner was not found."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose "$APK"
+          echo "Verified APK: $APK"
 
-      - name: Upload installable debug APK
+      - name: Upload signed installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: AssetStudio-dotnet-debug-apk
-          path: ${{ env.APK_PATH }}
+          name: AssetStudio-dotnet-debug-apk-signed
+          path: dotnet/AssetStudio.AndroidApp/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
           retention-days: 14
