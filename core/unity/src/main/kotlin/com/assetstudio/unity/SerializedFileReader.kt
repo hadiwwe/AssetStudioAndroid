@@ -146,9 +146,9 @@ object SerializedFileReader {
                 val byteSize = cursor.u32()
                 val typeId = cursor.i32()
                 val classId = if (version < 16) cursor.u16() else types.getOrNull(typeId)?.classId
-                if (version < 17) cursor.u16() // destroyed
-                val scriptIndex = if (version >= 11) cursor.i16() else null
-                if (version >= 15 && version < 17) cursor.u8() // stripped
+                if (version < 11) cursor.u16() // isDestroyed in legacy files
+                val scriptIndex = if (version in 11L..16L) cursor.i16() else null
+                if (version >= 15) cursor.u8() // isStripped
                 require(byteStart >= 0 && byteSize >= 0 && byteStart <= fileSize) {
                     "Invalid object data range for path ID $pathId"
                 }
