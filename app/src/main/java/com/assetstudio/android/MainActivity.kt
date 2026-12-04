@@ -30,6 +30,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class FileResult(val uri: Uri, val name: String, val inspection: UnityInspection?, val error: String? = null)
+private data class PendingSerializedExport(
+    val uri: Uri,
+    val header: SerializedFileHeader,
+    val objectInfo: SerializedObjectInfo
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +45,7 @@ private fun AssetStudioApp() {
     var selected by remember { mutableIntStateOf(-1) }
     var bundle by remember { mutableStateOf<UnityFsBundle?>(null) }
     var pendingNode by remember { mutableStateOf<UnityFsNode?>(null) }
+    var pendingSerialized by remember { mutableStateOf<PendingSerializedExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -154,6 +160,39 @@ private fun AssetStudioApp() {
         }
     }
 
+    val serializedExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { target ->
+        val pendingExport = pendingSerialized
+        if (target != null && pendingExport != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                            ?: error("Cannot open source SerializedFile")
+                        val output = context.contentResolver.openOutputStream(target)
+                            ?: error("Cannot open destination")
+                        input.use { source ->
+                            output.use { destination ->
+                                SerializedFileReader.copyObjectData(
+                                    source, destination, pendingExport.header, pendingExport.objectInfo
+                                )
+                            }
+                        }
+                        pendingExport.objectInfo.byteSize
+                    }
+                }
+                busy = false
+                status = result.fold(
+                    { "استخراج Object موفق بود؛ $it بایت ذخیره شد." },
+                    { "خطا در استخراج Object: ${it.message ?: "unknown"}" }
+                )
+                pendingSerialized = null
+            }
+        }
+    }
+
     val current = files.getOrNull(selected)
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF80CBC4), secondary = Color(0xFFFFB74D),
@@ -260,16 +299,40 @@ private fun AssetStudioApp() {
                     }
                     is UnityInspection.Serialized -> {
                         val h = info.header
-                        Text("SerializedFile header", style = MaterialTheme.typography.titleMedium)
-                        Text("Format version: ${h.formatVersion}")
-                        Text("File size: ${h.fileSize} bytes")
-                        Text("Metadata size: ${h.metadataSize} bytes")
-                        Text("Data offset: ${h.dataOffset}")
-                        Text("Endian: ${h.endian}")
-                        Text("Unity version: ${h.unityVersion ?: "نامشخص"}")
-                        Text("Target platform: ${h.targetPlatform ?: "نامشخص"}")
-                        Text("TypeTree: ${h.typeTreeEnabled ?: "نامشخص"}")
-                        Text("این نسخه هدر و متادیتای ابتدایی را می‌خواند؛ جدول Objectها و TypeTree در مرحله بعد تکمیل می‌شود.")
+                        Text("SerializedFile", style = MaterialTheme.typography.titleMedium)
+                        Text("Format: ${h.formatVersion} • Unity: ${h.unityVersion ?: "نامشخص"}")
+                        Text("Size: ${h.fileSize} bytes • Metadata: ${h.metadataSize} bytes")
+                        Text("Data offset: ${h.dataOffset} • Endian: ${h.endian}")
+                        Text("Platform: ${h.targetPlatform ?: "نامشخص"} • TypeTree: ${h.typeTreeEnabled ?: "نامشخص"}")
+                        if (!h.metadataParsed) {
+                            Text("خواندن جدول Objectها کامل نشد: ${h.warning ?: "ساختار ناشناخته"}",
+                                color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("Objects: ${h.objectCount} • Types: ${h.types.size}",
+                                style = MaterialTheme.typography.titleSmall)
+                            LazyColumn(Modifier.weight(0.62f)) {
+                                items(h.objects) { obj ->
+                                    val className = h.types.getOrNull(obj.typeId)?.typeTree?.firstOrNull()?.typeName
+                                        ?.takeIf { it.isNotBlank() } ?: "Class ${obj.classId ?: obj.typeId}"
+                                    ListItem(
+                                        headlineContent = { Text(className, maxLines = 1) },
+                                        supportingContent = {
+                                            Text("Path ID: ${obj.pathId} • ${obj.byteSize} bytes • Offset: ${obj.byteStart}")
+                                        },
+                                        trailingContent = {
+                                            TextButton(
+                                                enabled = !busy && obj.byteSize <= 512L * 1024 * 1024,
+                                                onClick = {
+                                                    pendingSerialized = PendingSerializedExport(current!!.uri, h, obj)
+                                                    serializedExporter.launch("object_${obj.pathId}_${obj.classId ?: obj.typeId}.bin")
+                                                }
+                                            ) { Text("EXPORT") }
+                                        }
+                                    )
+                                    HorizontalDivider()
+                                }
+                            }
+                        }
                     }
                     is UnityInspection.Unknown -> Text(info.reason)
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
