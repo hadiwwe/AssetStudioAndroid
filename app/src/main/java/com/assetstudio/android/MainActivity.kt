@@ -609,8 +609,17 @@ private fun AssetStudioApp() {
                                                                     val extracted = openSource().use {
                                                                         SerializedObjectDecoder.extractMediaPayload(it, h, textureObject, textureType)
                                                                     }
-                                                                    val format = extracted.first
-                                                                    val bytes = extracted.second
+                                                                    var format = extracted.first
+                                                                    var bytes = extracted.second
+                                                                    if (format == "Unity raw/compressed data") {
+                                                                        val textureFields = openSource().use {
+                                                                            SerializedObjectDecoder.decodeObjectFields(it, h, textureObject, textureType)
+                                                                        }
+                                                                        UnityTextureDecoder.decodeToPng(textureFields.fields, bytes)?.let { png ->
+                                                                            bytes = png
+                                                                            format = "PNG"
+                                                                        }
+                                                                    }
                                                                     val bitmap = if (format in setOf("PNG", "JPEG", "WebP") && bytes.size <= 32 * 1024 * 1024) {
                                                                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                                                                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
