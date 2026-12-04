@@ -179,7 +179,8 @@ public sealed class MainActivity : Activity
 
             _objectList.Adapter = new ArrayAdapter<string>(
                 this,
-                Android.Resource.Layout.SimpleListItem1,
+                global::Android.Resource.Layout.SimpleListItem1,
+                global::Android.Resource.Id.Text1,
                 _objects.Select(item => item.DisplayLabel).ToArray());
 
             _status.Text =
@@ -220,10 +221,8 @@ public sealed class MainActivity : Activity
             _previewBitmap?.Dispose();
             _previewBitmap = bitmap;
 
-            var imageView = new ImageView(this)
-            {
-                AdjustViewBounds = true
-            };
+            var imageView = new ImageView(this);
+            imageView.SetAdjustViewBounds(true);
             imageView.SetImageBitmap(_previewBitmap);
 
             new AlertDialog.Builder(this)
@@ -246,7 +245,7 @@ public sealed class MainActivity : Activity
 
     private static string GetMimeType(string fileName)
     {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        var extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant();
         return extension switch
         {
             ".txt" => "text/plain",
