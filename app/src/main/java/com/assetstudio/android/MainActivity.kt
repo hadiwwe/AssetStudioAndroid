@@ -118,7 +118,6 @@ private fun AssetStudioApp() {
                                 while (cursor.moveToNext() && visited < 50000 && found.size < 20000) {
                                     visited++
                                     val id = cursor.getString(idCol)
-                                    val name = cursor.getString(nameCol) ?: "file"
                                     if (cursor.getString(mimeCol) == DocumentsContract.Document.MIME_TYPE_DIR) {
                                         pending.add(id)
                                     } else {
@@ -291,7 +290,7 @@ private fun AssetStudioApp() {
                     Column(Modifier.padding(16.dp)) {
                         Text("Unity Asset Explorer", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(6.dp))
-                        Text("ورود فایل تکی، ZIP و اسکن کامل پوشه‌ها؛ بررسی APK، UnityFS و هدر SerializedFile.")
+                        Text("ورود فایل، آرشیو و پوشه؛ بررسی UnityFS و SerializedFile، نمایش Objectها و استخراج محتوا.")
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text("انتخاب فایل یا چند فایل")
@@ -448,10 +447,3 @@ private fun AssetStudioApp() {
     }
 }
 
-private fun isSupportedCandidate(name: String): Boolean {
-    val n = name.lowercase()
-    return n.endsWith(".apk") || n.endsWith(".zip") || n.endsWith(".assets") ||
-        n.endsWith(".asset") || n.endsWith(".bundle") || n.endsWith(".ab") ||
-        n.endsWith(".assetbundle") || n.endsWith(".resource") || n.endsWith(".ress") ||
-        n.endsWith(".obb")
-}
