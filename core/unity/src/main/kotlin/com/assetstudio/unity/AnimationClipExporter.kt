@@ -1,0 +1,90 @@
+package com.assetstudio.unity
+
+/**
+ * Converts an AnimationClip TypeTree map into a stable, human-readable curve document.
+ *
+ * Unity has several serialized layouts for animation curves. This exporter intentionally
+ * preserves each decoded curve record instead of assuming one Unity-version-specific
+ * keyframe schema. It adds normalized metadata and separates the known curve families.
+ */
+object AnimationClipExporter {
+    private const val MAX_CURVES_PER_FAMILY = 100_000
+
+    private val curveFamilies = linkedMapOf(
+        "position" to listOf("m_PositionCurves", "positionCurves"),
+        "rotation" to listOf("m_RotationCurves", "rotationCurves"),
+        "compressedRotation" to listOf("m_CompressedRotationCurves", "compressedRotationCurves"),
+        "euler" to listOf("m_EulerCurves", "eulerCurves"),
+        "scale" to listOf("m_ScaleCurves", "scaleCurves"),
+        "float" to listOf("m_FloatCurves", "floatCurves"),
+        "pointer" to listOf("m_PPtrCurves", "m_PointerCurves", "pointerCurves")
+    )
+
+    fun export(fields: Map<String, Any?>): String {
+        val curves = LinkedHashMap<String, Any?>()
+        var totalCurves = 0
+        curveFamilies.forEach { (family, aliases) ->
+            val records = aliases.firstNotNullOfOrNull { findNamedValue(fields, it)?.asListOrNull() }
+                ?: emptyList()
+            require(records.size <= MAX_CURVES_PER_FAMILY) { "Animation clip contains too many $family curves" }
+            totalCurves += records.size
+            curves[family] = records.mapIndexed { index, record -> normalizeCurve(record, index) }
+        }
+
+        val document = linkedMapOf<String, Any?>(
+            "format" to "assetstudio-animation-curves-v1",
+            "name" to (findNamedValue(fields, "m_Name") as? String).orEmpty(),
+            "sampleRate" to findNamedValue(fields, "m_SampleRate"),
+            "wrapMode" to findNamedValue(fields, "m_WrapMode"),
+            "legacy" to findNamedValue(fields, "m_Legacy"),
+            "curveCount" to totalCurves,
+            "curves" to curves
+        )
+        findNamedValue(fields, "m_AnimationClipSettings")?.let { document["clipSettings"] = it }
+        findNamedValue(fields, "m_Events")?.let { document["events"] = it }
+        return UnityObjectJsonExporter.export(document, "AnimationClip")
+    }
+
+    private fun normalizeCurve(value: Any?, index: Int): Map<String, Any?> {
+        val record = value as? Map<*, *> ?: return mapOf("index" to index, "value" to value)
+        val result = LinkedHashMap<String, Any?>()
+        result["index"] = index
+        listOf("m_Path", "path", "attribute", "m_Attribute", "classID", "m_ClassID", "script", "m_Script")
+            .forEach { key -> record[key]?.let { result[key] = it } }
+        val curveData = record["curve"] ?: record["m_Curve"]
+        if (curveData != null) {
+            result["curve"] = curveData
+            val keys = findNamedValue(curveData, "m_Curve") ?: findNamedValue(curveData, "curve")
+            if (keys is List<*>) result["keyframeCount"] = keys.size
+        }
+        // Keep unknown version-specific fields: they can contain binding and tangent metadata.
+        record.forEach { (key, fieldValue) ->
+            val name = key?.toString() ?: return@forEach
+            if (name !in result && name !in setOf("curve", "m_Curve")) result[name] = fieldValue
+        }
+        return result
+    }
+
+    private fun findNamedValue(value: Any?, name: String): Any? {
+        when (value) {
+            is Map<*, *> -> {
+                if (value.containsKey(name)) return value[name]
+                value.values.forEach { child ->
+                    val found = findNamedValue(child, name)
+                    if (found != null) return found
+                }
+            }
+            is List<*> -> value.forEach { child ->
+                val found = findNamedValue(child, name)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun Any?.asListOrNull(): List<*>? = when (this) {
+        is List<*> -> this
+        is Map<*, *> -> (this["data"] as? List<*>) ?: (this["Array"] as? List<*>)
+        else -> null
+    }
+}
