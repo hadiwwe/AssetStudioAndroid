@@ -6,7 +6,7 @@ import java.util.zip.DeflaterOutputStream
 
 /**
  * Decodes selected block-compressed Unity Texture2D payloads into a standalone PNG.
- * Currently supports DXT1 (Unity TextureFormat 10) and DXT5 (TextureFormat 12).
+ * Supports DXT1 (10), DXT5 (12), ETC1 RGB (34), and the ETC1-compatible base modes of ETC2 RGB (45).
  */
 object UnityTextureDecoder {
     private const val MAX_PIXELS = 16_000_000L
@@ -17,7 +17,7 @@ object UnityTextureDecoder {
         val format = fields.intField("m_TextureFormat") ?: return null
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blockBytes = when (format) {
-            10, 34 -> 8  // DXT1 / BC1, ETC1 RGB
+            10, 34, 45 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB base modes
             12 -> 16     // DXT5 / BC3
             else -> return null
         }
@@ -32,7 +32,7 @@ object UnityTextureDecoder {
             for (bx in 0 until blocksX) {
                 val colorsOffset = offset + if (format == 12) 8 else 0
                 val colors = when (format) {
-                    34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
+                    34, 45 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
                 val alphas = if (format == 12) decodeAlphaBlock(payload, offset) else null
