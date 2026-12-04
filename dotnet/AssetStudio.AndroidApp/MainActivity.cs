@@ -1,4 +1,5 @@
 using Android.App;
+using Android.Graphics;
 using Android.Content;
 using Uri = Android.Net.Uri;
 using Android.OS;
@@ -21,6 +22,7 @@ public sealed class MainActivity : Activity
     private TextView _status = null!;
     private Button _openButton = null!;
     private Button _exportButton = null!;
+    private Button _previewButton = null!;
     private ListView _objectList = null!;
     private AndroidAssetSession? _session;
     private IReadOnlyList<AndroidAssetObjectSummary> _objects = Array.Empty<AndroidAssetObjectSummary>();
@@ -60,6 +62,13 @@ public sealed class MainActivity : Activity
         };
         _exportButton.Click += (_, _) => CreateExportDocument();
 
+        _previewButton = new Button(this)
+        {
+            Text = "Preview selected texture",
+            Enabled = false
+        };
+        _previewButton.Click += async (_, _) => await PreviewSelectedTexture();
+
         _status = new TextView(this)
         {
             Text = "Select one or more Unity files to begin.",
@@ -76,6 +85,7 @@ public sealed class MainActivity : Activity
 
             _selectedObject = _objects[args.Position];
             _exportButton.Enabled = true;
+            _previewButton.Enabled = _selectedObject.TypeName == "Texture2D";
             _status.Text = $"Selected: {_selectedObject.Name} ({_selectedObject.TypeName})";
         };
 
@@ -83,6 +93,7 @@ public sealed class MainActivity : Activity
         root.AddView(description, MatchWidthWrapHeight());
         root.AddView(_openButton, MatchWidthWrapHeight());
         root.AddView(_exportButton, MatchWidthWrapHeight());
+        root.AddView(_previewButton, MatchWidthWrapHeight());
         root.AddView(_status, MatchWidthWrapHeight());
         root.AddView(_objectList, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0, 1));
@@ -151,6 +162,7 @@ public sealed class MainActivity : Activity
 
         _openButton.Enabled = false;
         _exportButton.Enabled = false;
+        _previewButton.Enabled = false;
         _status.Text = $"Importing {selectedUris.Count} document(s)…";
 
         try
@@ -181,6 +193,50 @@ public sealed class MainActivity : Activity
         finally
         {
             _openButton.Enabled = true;
+        }
+    }
+
+    private async Task PreviewSelectedTexture()
+    {
+        if (_selectedObject is null || _session is null ||
+            _selectedObject.TypeName != "Texture2D")
+        {
+            return;
+        }
+
+        _previewButton.Enabled = false;
+        _status.Text = $"Decoding {_selectedObject.Name}…";
+
+        try
+        {
+            var selected = _selectedObject;
+            var pngBytes = await Task.Run(() =>
+                _session.GetTexturePreviewPng(selected.FileName, selected.PathId));
+            using var bitmap = await Task.Run(() =>
+                BitmapFactory.DecodeByteArray(pngBytes, 0, pngBytes.Length)
+                ?? throw new InvalidDataException("Android could not decode the generated PNG."));
+
+            var imageView = new ImageView(this)
+            {
+                AdjustViewBounds = true
+            };
+            imageView.SetImageBitmap(bitmap);
+
+            new AlertDialog.Builder(this)
+                .SetTitle(selected.Name)
+                .SetView(imageView)
+                .SetPositiveButton("Close", (_, _) => { })
+                .Show();
+
+            _status.Text = $"Preview ready: {selected.Name}";
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Preview failed: {exception.Message}";
+        }
+        finally
+        {
+            _previewButton.Enabled = _selectedObject?.TypeName == "Texture2D";
         }
     }
 
