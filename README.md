@@ -1,24 +1,20 @@
 # AssetStudio Android
 
-An Android-first Unity asset inspection project inspired by AssetStudio.
+Android-first Unity asset inspection project inspired by AssetStudio.
 
-## Current scope
-- Import APK files, AssetBundles, Unity .assets files and extracted folders through Android's Storage Access Framework.
-- Identify common Unity input types.
-- Inspect APK ZIP entries for likely Unity data locations.
-- Initial UnityFS bundle reader for supported uncompressed and LZ4/LZ4HC blocks.
+## Current implementation
 - Dark Jetpack Compose interface.
-- GitHub Actions debug APK build.
+- Android document picker for importing multiple files.
+- APK ZIP entry inspection and Unity-related path hints.
+- Initial UnityFS metadata and node reader for uncompressed and LZ4/LZ4HC blocks.
+- Modular Kotlin project structure and GitHub Actions debug APK workflow.
 
-## Important limitations
-This is an early Android port foundation, not full feature parity with desktop AssetStudio. SerializedFile object parsing, type trees, texture/audio/mesh decoding and export pipelines are still under development. UnityFS LZMA compression is not implemented yet.
+## Limitations
+This is an early port foundation, not feature parity with desktop AssetStudio. SerializedFile object/type-tree parsing, texture/audio/mesh decoding and export pipelines remain to be implemented. UnityFS LZMA and legacy UnityWeb/UnityRaw formats are not supported yet.
 
 ## Build
 Requires JDK 17 and Android SDK platform 35.
 
     gradle :app:assembleDebug
 
-The APK is produced at app/build/outputs/apk/debug/app-debug.apk.
-
-## CI
-Push to main or run Actions > Android APK > Run workflow. The workflow uploads the debug APK as an artifact.
+The debug APK is written to app/build/outputs/apk/debug/app-debug.apk. Push to main or manually run the Android APK workflow to create a downloadable Actions artifact.
