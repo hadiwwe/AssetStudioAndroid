@@ -6,7 +6,7 @@ import java.util.zip.DeflaterOutputStream
 
 /**
  * Decodes selected block-compressed Unity Texture2D payloads into a standalone PNG.
- * Supports DXT1 (10), DXT5 (12), ETC1 RGB (34), ETC2 RGB (45), and ETC2 RGBA8 (47).
+ * Supports DXT1 (10), DXT5 (12), ETC1 RGB (34), ETC2 RGB (45), ETC2 RGB8A1 (46), and ETC2 RGBA8 (47).
  */
 object UnityTextureDecoder {
     private const val MAX_PIXELS = 16_000_000L
@@ -17,7 +17,7 @@ object UnityTextureDecoder {
         val format = fields.intField("m_TextureFormat") ?: return null
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) return null
         val blockBytes = when (format) {
-            10, 34, 45 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB
+            10, 34, 45, 46 -> 8  // DXT1 / BC1, ETC1 RGB, ETC2 RGB / RGB8A1
             12, 47 -> 16     // DXT5 / BC3
             else -> return null
         }
@@ -34,6 +34,7 @@ object UnityTextureDecoder {
                 val colors = when (format) {
                     34 -> runCatching { decodeEtc1Block(payload, offset) }.getOrNull() ?: return null
                     45 -> runCatching { decodeEtc2Block(payload, offset) }.getOrNull() ?: return null
+                    46 -> runCatching { decodeEtc2PunchthroughBlock(payload, offset) }.getOrNull() ?: return null
                     47 -> runCatching { decodeEtc2Block(payload, colorsOffset) }.getOrNull() ?: return null
                     else -> decodeColorBlock(payload, colorsOffset, forceFourColors = format == 12)
                 }
@@ -153,6 +154,115 @@ object UnityTextureDecoder {
             g + dg !in 0..31 -> decodeEtc2H(data, offset)
             b + db !in 0..31 -> decodeEtc2Planar(data, offset)
             else -> decodeEtc1Block(data, offset)
+        }
+    }
+
+    /**
+     * ETC2 RGB8A1 (Unity TextureFormat 46). The differential bit is the opaque
+     * bit: mode selection still behaves as differential even when it is clear.
+     * In non-opaque blocks selector 2 is transparent in differential, T and H
+     * modes; planar mode remains fully opaque.
+     */
+    internal fun decodeEtc2PunchthroughBlock(data: ByteArray, offset: Int): Array<IntArray> {
+        require(offset >= 0 && offset + 8 <= data.size) { "Truncated ETC2 RGB8A1 block" }
+        val high = u32be(data, offset)
+        val opaque = ((high ushr 1) and 1L) != 0L
+        val b0 = u8(data, offset)
+        val b1 = u8(data, offset + 1)
+        val b2 = u8(data, offset + 2)
+        val r = (b0 ushr 3) and 31
+        val g = (b1 ushr 3) and 31
+        val b = (b2 ushr 3) and 31
+        val dr = sign3(b0 and 7)
+        val dg = sign3(b1 and 7)
+        val db = sign3(b2 and 7)
+        val mode = when {
+            r + dr !in 0..31 -> 1 // T
+            g + dg !in 0..31 -> 2 // H
+            b + db !in 0..31 -> 3 // planar
+            else -> 0 // differential
+        }
+        if (mode == 3) return decodeEtc2Planar(data, offset)
+        if (mode == 0 && opaque) return decodeEtc1Block(data, offset)
+
+        val pixels = when (mode) {
+            1 -> decodeEtc2T(data, offset)
+            2 -> decodeEtc2H(data, offset)
+            else -> decodeEtc2DifferentialPunchthrough(data, offset, opaque)
+        }
+        if (!opaque) {
+            for (pixel in 0 until 16) {
+                val x = pixel % 4
+                val y = pixel / 4
+                val bitIndex = x * 4 + y
+                val msbByte = u8(data, offset + if (bitIndex < 8) 5 else 4)
+                val lsbByte = u8(data, offset + if (bitIndex < 8) 7 else 6)
+                val bit = bitIndex and 7
+                val selector = (((msbByte ushr bit) and 1) shl 1) or
+                    ((lsbByte ushr bit) and 1)
+                if (selector == 2) pixels[pixel] = intArrayOf(0, 0, 0, 0)
+                else pixels[pixel][3] = 255
+            }
+        }
+        return pixels
+    }
+
+    private fun decodeEtc2DifferentialPunchthrough(
+        data: ByteArray,
+        offset: Int,
+        opaque: Boolean
+    ): Array<IntArray> {
+        val high = u32be(data, offset)
+        val low = u32be(data, offset + 4)
+        val r1 = ((high ushr 27) and 31).toInt()
+        val g1 = ((high ushr 19) and 31).toInt()
+        val b1 = ((high ushr 11) and 31).toInt()
+        val r2 = r1 + sign3(((high ushr 24) and 7).toInt())
+        val g2 = g1 + sign3(((high ushr 16) and 7).toInt())
+        val b2 = b1 + sign3(((high ushr 8) and 7).toInt())
+        require(r2 in 0..31 && g2 in 0..31 && b2 in 0..31) {
+            "Invalid ETC2 RGB8A1 differential block"
+        }
+        val bases = arrayOf(
+            intArrayOf(expand5(r1), expand5(g1), expand5(b1)),
+            intArrayOf(expand5(r2), expand5(g2), expand5(b2))
+        )
+        val tables = intArrayOf(
+            2, 8, -2, -8,
+            5, 17, -5, -17,
+            9, 29, -9, -29,
+            13, 42, -13, -42,
+            18, 60, -18, -60,
+            24, 80, -24, -80,
+            33, 106, -33, -106,
+            47, 183, -47, -183
+        )
+        val nonOpaqueLargeModifiers = intArrayOf(8, 17, 29, 42, 60, 80, 106, 183)
+        val table0 = ((high ushr 5) and 7).toInt()
+        val table1 = ((high ushr 2) and 7).toInt()
+        val flip = (high and 1L) != 0L
+        return Array(16) { pixel ->
+            val x = pixel % 4
+            val y = pixel / 4
+            val sub = if (flip) if (y < 2) 0 else 1 else if (x < 2) 0 else 1
+            val bitIndex = x * 4 + y
+            val selector = ((((low ushr (bitIndex + 16)) and 1L) shl 1) or
+                ((low ushr bitIndex) and 1L)).toInt()
+            val modifier = if (opaque) {
+                tables[(if (sub == 0) table0 else table1) * 4 + selector]
+            } else {
+                when (selector) {
+                    1 -> nonOpaqueLargeModifiers[if (sub == 0) table0 else table1]
+                    3 -> -nonOpaqueLargeModifiers[if (sub == 0) table0 else table1]
+                    else -> 0
+                }
+            }
+            intArrayOf(
+                (bases[sub][0] + modifier).coerceIn(0, 255),
+                (bases[sub][1] + modifier).coerceIn(0, 255),
+                (bases[sub][2] + modifier).coerceIn(0, 255),
+                255
+            )
         }
     }
 
