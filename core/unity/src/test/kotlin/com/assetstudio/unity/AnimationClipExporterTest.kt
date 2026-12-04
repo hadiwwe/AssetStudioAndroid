@@ -74,4 +74,28 @@ class AnimationClipExporterTest {
         assertContains(json, "\"frameCount\": 2")
     }
 
+    @Test
+    fun exportsConstantClipAsStartAndEndKeys() {
+        val fields = mapOf(
+            "m_StreamedClip" to mapOf("data" to emptyList<Long>(), "curveCount" to 3L),
+            "m_DenseClip" to mapOf(
+                "m_FrameCount" to 2, "m_CurveCount" to 4L, "m_SampleRate" to 30f,
+                "m_SampleArray" to listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            ),
+            "m_ConstantClip" to mapOf("data" to listOf(42f)),
+            "m_ClipBindingConstant" to mapOf(
+                "genericBindings" to listOf(
+                    mapOf("path" to 1L, "attribute" to 1L, "typeID" to 4L),
+                    mapOf("path" to 2L, "attribute" to 2L, "typeID" to 4L),
+                    mapOf("path" to 3L, "attribute" to 9L, "typeID" to 23L)
+                )
+            )
+        )
+        val json = AnimationClipExporter.export(fields)
+        assertContains(json, "\"constantClip\"")
+        assertContains(json, "\"dataCount\": 1")
+        assertContains(json, "\"values\": [")
+        assertContains(json, "42.0")
+    }
+
 }
