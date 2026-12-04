@@ -51,6 +51,32 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun decodesEtc1IndividualModeBlock() {
+        // Zeroed ETC1 block: two black sub-blocks, table 0 and selector 0 (+2).
+        val pixels = UnityTextureDecoder.decodeEtc1Block(ByteArray(8), 0)
+
+        assertEquals(16, pixels.size)
+        assertEquals(listOf(2, 2, 2, 255), pixels[0].toList())
+        assertEquals(listOf(2, 2, 2, 255), pixels[15].toList())
+    }
+
+    @Test
+    fun convertsEtc1TexturePayloadToPng() {
+        val png = assertNotNull(
+            UnityTextureDecoder.decodeToPng(
+                mapOf("m_Width" to 4, "m_Height" to 4, "m_TextureFormat" to 34),
+                ByteArray(8)
+            )
+        )
+        assertContentEquals(
+            byteArrayOf(137.toByte(), 80, 78, 71, 13, 10, 26, 10),
+            png.copyOfRange(0, 8)
+        )
+        assertEquals(4, readInt(png, 16))
+        assertEquals(4, readInt(png, 20))
+    }
+
+    @Test
     fun rejectsUnsupportedFormatsAndTruncatedBlocks() {
         assertEquals(
             null,
