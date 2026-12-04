@@ -23,6 +23,7 @@ public sealed class MainActivity : Activity
     private Button _openButton = null!;
     private Button _exportButton = null!;
     private Button _previewButton = null!;
+    private Button _inspectButton = null!;
     private ListView _objectList = null!;
     private AndroidAssetSession? _session;
     private Bitmap? _previewBitmap;
@@ -70,6 +71,13 @@ public sealed class MainActivity : Activity
         };
         _previewButton.Click += async (_, _) => await PreviewSelectedTexture();
 
+        _inspectButton = new Button(this)
+        {
+            Text = "Inspect selected object",
+            Enabled = false
+        };
+        _inspectButton.Click += (_, _) => InspectSelectedObject();
+
         _status = new TextView(this)
         {
             Text = "Select one or more Unity files to begin.",
@@ -87,6 +95,7 @@ public sealed class MainActivity : Activity
             _selectedObject = _objects[args.Position];
             _exportButton.Enabled = true;
             _previewButton.Enabled = _selectedObject.TypeName is "Texture2D" or "Sprite";
+            _inspectButton.Enabled = _selectedObject.TypeName is "Material" or "Shader" or "MonoBehaviour";
             _status.Text = $"Selected: {_selectedObject.Name} ({_selectedObject.TypeName})";
         };
 
@@ -95,6 +104,7 @@ public sealed class MainActivity : Activity
         root.AddView(_openButton, MatchWidthWrapHeight());
         root.AddView(_exportButton, MatchWidthWrapHeight());
         root.AddView(_previewButton, MatchWidthWrapHeight());
+        root.AddView(_inspectButton, MatchWidthWrapHeight());
         root.AddView(_status, MatchWidthWrapHeight());
         root.AddView(_objectList, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0, 1));
@@ -164,6 +174,7 @@ public sealed class MainActivity : Activity
         _openButton.Enabled = false;
         _exportButton.Enabled = false;
         _previewButton.Enabled = false;
+        _inspectButton.Enabled = false;
         _status.Text = $"Importing {selectedUris.Count} document(s)…";
 
         try
@@ -243,12 +254,53 @@ public sealed class MainActivity : Activity
         }
     }
 
+    private void InspectSelectedObject()
+    {
+        if (_selectedObject is null || _session is null ||
+            _selectedObject.TypeName is not ("Material" or "Shader" or "MonoBehaviour"))
+        {
+            return;
+        }
+
+        try
+        {
+            var json = _session.GetObjectDetailsJson(
+                _selectedObject.FileName,
+                _selectedObject.PathId);
+            var details = new TextView(this)
+            {
+                Text = json,
+                TextSize = 13,
+                Typeface = Android.Graphics.Typeface.Monospace
+            };
+            details.SetTextIsSelectable(true);
+            details.SetPadding(24, 16, 24, 16);
+
+            var scroll = new ScrollView(this);
+            scroll.AddView(details);
+
+            new AlertDialog.Builder(this)
+                .SetTitle($"{_selectedObject.Name} — {_selectedObject.TypeName}")
+                .SetView(scroll)
+                .SetPositiveButton("Close", (_, _) => { })
+                .Show();
+
+            _status.Text = $"Details ready: {_selectedObject.Name}";
+        }
+        catch (Exception exception)
+        {
+            _status.Text = $"Inspection failed: {exception.Message}";
+        }
+    }
+
     private static string GetMimeType(string fileName)
     {
         var extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant();
         return extension switch
         {
             ".txt" => "text/plain",
+            ".json" => "application/json",
+            ".obj" => "model/obj",
             ".png" => "image/png",
             ".ogg" => "audio/ogg",
             ".mp3" => "audio/mpeg",
