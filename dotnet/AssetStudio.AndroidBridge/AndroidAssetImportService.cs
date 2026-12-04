@@ -617,14 +617,81 @@ public sealed class AndroidAssetSession : IDisposable
         }
 
         var validFaceCount = 0;
-        for (var i = 0; i + 2 < indices.Count; i += 3)
+        var indices = mesh.m_Indices;
+        if (indices is null || indices.Count < 3)
+        {
+            throw new NotSupportedException("This Mesh has no decoded triangle indices.");
+        }
+
+        // AssetStudio flattens each decoded submesh into m_Indices in order and
+        // updates indexCount when it converts strips/quads to triangles.
+        var subMeshes = mesh.m_SubMeshes;
+        if (subMeshes is { Count: > 0 })
+        {
+            var indexOffset = 0;
+            for (var subMeshIndex = 0; subMeshIndex < subMeshes.Count; subMeshIndex++)
+            {
+                var subMesh = subMeshes[subMeshIndex];
+                var remaining = indices.Count - indexOffset;
+                var requestedCount = (ulong)subMesh.indexCount;
+                var subMeshIndexCount = (int)Math.Min(requestedCount, (ulong)Math.Max(0, remaining));
+                if (subMeshIndexCount < 3)
+                {
+                    indexOffset += subMeshIndexCount;
+                    continue;
+                }
+
+                builder.Append("g SubMesh_").AppendLine((subMeshIndex + 1).ToString(CultureInfo.InvariantCulture));
+                AppendObjFaces(
+                    builder,
+                    indices,
+                    indexOffset,
+                    subMeshIndexCount,
+                    mesh.m_VertexCount,
+                    hasUv,
+                    hasNormals,
+                    ref validFaceCount);
+                indexOffset += subMeshIndexCount;
+            }
+        }
+        else
+        {
+            AppendObjFaces(
+                builder,
+                indices,
+                0,
+                indices.Count,
+                mesh.m_VertexCount,
+                hasUv,
+                hasNormals,
+                ref validFaceCount);
+        }
+
+        if (validFaceCount == 0)
+        {
+            throw new InvalidDataException("Mesh contains no valid triangle faces for OBJ export.");
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendObjFaces(
+        StringBuilder builder,
+        IReadOnlyList<uint> indices,
+        int offset,
+        int count,
+        int vertexCount,
+        bool hasUv,
+        bool hasNormals,
+        ref int validFaceCount)
+    {
+        var end = offset + count;
+        for (var i = offset; i + 2 < end; i += 3)
         {
             var a = (ulong)indices[i] + 1;
             var b = (ulong)indices[i + 1] + 1;
             var c = (ulong)indices[i + 2] + 1;
-            if (a > (ulong)mesh.m_VertexCount ||
-                b > (ulong)mesh.m_VertexCount ||
-                c > (ulong)mesh.m_VertexCount)
+            if (a > (ulong)vertexCount || b > (ulong)vertexCount || c > (ulong)vertexCount)
             {
                 continue;
             }
@@ -638,13 +705,6 @@ public sealed class AndroidAssetSession : IDisposable
             builder.AppendLine();
             validFaceCount++;
         }
-
-        if (validFaceCount == 0)
-        {
-            throw new InvalidDataException("Mesh contains no valid triangle faces for OBJ export.");
-        }
-
-        return builder.ToString();
     }
 
     private static void AppendObjIndex(StringBuilder builder, uint index, bool hasUv, bool hasNormals)
