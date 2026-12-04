@@ -249,6 +249,55 @@ class UnityTextureDecoderTest {
     }
 
     @Test
+    fun decodesRequestedMipLevelFromFollowingCompressedPayloadOffset() {
+        // 8x8 ETC1: mip 0 = four 4x4 blocks (32 bytes), then 4x4, 2x2, 1x1.
+        val payload = ByteArray(56)
+        val fields = mapOf(
+            "m_Width" to 8,
+            "m_Height" to 8,
+            "m_MipCount" to 4,
+            "m_TextureFormat" to 34
+        )
+        val mip1 = assertNotNull(UnityTextureDecoder.decodeToPng(fields, payload, mipLevel = 1))
+        val mip2 = assertNotNull(UnityTextureDecoder.decodeToPng(fields, payload, mipLevel = 2))
+        val mip3 = assertNotNull(UnityTextureDecoder.decodeToPng(fields, payload, mipLevel = 3))
+        assertEquals(4, readInt(mip1, 16))
+        assertEquals(4, readInt(mip1, 20))
+        assertEquals(2, readInt(mip2, 16))
+        assertEquals(2, readInt(mip2, 20))
+        assertEquals(1, readInt(mip3, 16))
+        assertEquals(1, readInt(mip3, 20))
+    }
+
+    @Test
+    fun rejectsMipLevelOutsideAdvertisedMipCount() {
+        val fields = mapOf(
+            "m_Width" to 4,
+            "m_Height" to 4,
+            "m_MipCount" to 1,
+            "m_TextureFormat" to 34
+        )
+        assertEquals(null, UnityTextureDecoder.decodeToPng(fields, ByteArray(16), mipLevel = 1))
+    }
+
+    @Test
+    fun exportsAllMipLevelsAsPngFilesInZip() {
+        val fields = mapOf(
+            "m_Width" to 8,
+            "m_Height" to 8,
+            "m_MipCount" to 4,
+            "m_TextureFormat" to 34
+        )
+        val archive = assertNotNull(UnityTextureDecoder.decodeMipmapsToZip(fields, ByteArray(56)))
+        val names = java.util.zip.ZipInputStream(archive.inputStream()).use { zip ->
+            buildList {
+                while (true) add(zip.nextEntry?.name ?: break)
+            }
+        }
+        assertEquals(listOf("mip_0.png", "mip_1.png", "mip_2.png", "mip_3.png"), names)
+    }
+
+    @Test
     fun rejectsTexturesAboveMobilePixelLimitBeforeAllocating() {
         assertEquals(
             null,
