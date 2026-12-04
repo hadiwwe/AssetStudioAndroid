@@ -792,19 +792,13 @@ private fun AssetStudioApp() {
                                                         scope.launch {
                                                             val result = withContext(Dispatchers.IO) {
                                                                 runCatching {
-                                                                    fun openSource() = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
-                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
-                                                                        ?: error("Cannot open SerializedFile")
-                                                                    val decoded = openSource().use {
-                                                                        SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
-                                                                    }
-                                                                    val extracted = openSource().use {
-                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
-                                                                    }
-                                                                    require(extracted.first == "Unity raw/compressed data") {
+                                                                    val resolved = resolveMediaPayload(
+                                                                        context, files, sourceBytes, sourceUri, h, obj, typeInfo!!
+                                                                    )
+                                                                    require(resolved.format == "Unity raw/compressed data") {
                                                                         "Mipmap batch export currently supports Unity block-compressed payloads, not already encoded images"
                                                                     }
-                                                                    UnityTextureDecoder.decodeMipmapsToZip(decoded.fields, extracted.second)
+                                                                    UnityTextureDecoder.decodeMipmapsToZip(resolved.fields, resolved.bytes)
                                                                         ?: error("Mipmaps are unavailable, unsupported, or exceed the safe export limits")
                                                                 }
                                                             }
@@ -830,22 +824,13 @@ private fun AssetStudioApp() {
                                                         scope.launch {
                                                             val result = withContext(Dispatchers.IO) {
                                                                 runCatching {
-                                                                    val source = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
-                                                                        ?: context.contentResolver.openInputStream(sourceUri!!)
-                                                                        ?: error("Cannot open SerializedFile")
-                                                                    val extracted = source.use {
-                                                                        SerializedObjectDecoder.extractMediaPayload(it, h, obj, typeInfo!!)
-                                                                    }
-                                                                    var format = extracted.first
-                                                                    var bytes = extracted.second
+                                                                    val resolved = resolveMediaPayload(
+                                                                        context, files, sourceBytes, sourceUri, h, obj, typeInfo!!
+                                                                    )
+                                                                    var format = resolved.format
+                                                                    var bytes = resolved.bytes
                                                                     if (resolvedClassId == 28 && format == "Unity raw/compressed data") {
-                                                                        val fieldSource = sourceBytes?.let { java.io.ByteArrayInputStream(it) }
-                                                                            ?: context.contentResolver.openInputStream(sourceUri!!)
-                                                                            ?: error("Cannot reopen SerializedFile")
-                                                                        val decodedFields = fieldSource.use {
-                                                                            SerializedObjectDecoder.decodeObjectFields(it, h, obj, typeInfo!!)
-                                                                        }
-                                                                        UnityTextureDecoder.decodeToPng(decodedFields.fields, bytes)?.let { png ->
+                                                                        UnityTextureDecoder.decodeToPng(resolved.fields, bytes)?.let { png ->
                                                                             bytes = png
                                                                             format = "PNG"
                                                                         }
