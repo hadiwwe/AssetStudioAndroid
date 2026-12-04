@@ -63,14 +63,14 @@ private fun AssetStudioApp() {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {
             busy = true
-            status = "در حال بررسی \${uris.size} فایل…"
+            status = "در حال بررسی ${uris.size} فایل…"
             scope.launch {
                 val scanned = inspectUris(uris)
                 files = scanned
                 selected = if (scanned.isEmpty()) -1 else 0
                 bundle = (scanned.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
                 busy = false
-                status = "بررسی تمام شد: \${scanned.size} فایل"
+                status = "بررسی تمام شد: ${scanned.size} فایل"
             }
         }
     }
@@ -125,7 +125,7 @@ private fun AssetStudioApp() {
                 selected = if (results.isEmpty()) -1 else 0
                 bundle = (results.firstOrNull()?.inspection as? UnityInspection.UnityFs)?.bundle
                 busy = false
-                status = "اسکن پوشه تمام شد؛ \${results.size} فایل قابل بررسی پیدا شد."
+                status = "اسکن پوشه تمام شد؛ ${results.size} فایل قابل بررسی پیدا شد."
             }
         }
     }
@@ -146,8 +146,8 @@ private fun AssetStudioApp() {
                 }
                 busy = false
                 status = result.fold(
-                    { "استخراج موفق؛ \$it بایت ذخیره شد." },
-                    { "خطا: \${it.message ?: "unknown"}" }
+                    { "استخراج موفق؛ $it بایت ذخیره شد." },
+                    { "خطا: ${it.message ?: "unknown"}" }
                 )
                 pendingNode = null
             }
@@ -194,7 +194,7 @@ private fun AssetStudioApp() {
                 Text(status, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (files.isNotEmpty()) {
-                    Text("فایل‌های واردشده: \${files.size}", style = MaterialTheme.typography.titleMedium)
+                    Text("فایل‌های واردشده: ${files.size}", style = MaterialTheme.typography.titleMedium)
                     LazyColumn(Modifier.weight(0.38f)) {
                         items(files) { file ->
                             val index = files.indexOf(file)
@@ -202,10 +202,10 @@ private fun AssetStudioApp() {
                                 headlineContent = { Text(file.name, maxLines = 1) },
                                 supportingContent = {
                                     Text(file.error ?: when (val x = file.inspection) {
-                                        is UnityInspection.Apk -> "APK • \${x.totalEntries} entries"
-                                        is UnityInspection.UnityFs -> "UnityFS • \${x.bundle.nodes.size} entries"
-                                        is UnityInspection.Zip -> "ZIP • \${x.info.entryCount} entries"
-                                        is UnityInspection.Serialized -> "SerializedFile • version \${x.header.formatVersion}"
+                                        is UnityInspection.Apk -> "APK • ${x.totalEntries} entries"
+                                        is UnityInspection.UnityFs -> "UnityFS • ${x.bundle.nodes.size} entries"
+                                        is UnityInspection.Zip -> "ZIP • ${x.info.entryCount} entries"
+                                        is UnityInspection.Serialized -> "SerializedFile • version ${x.header.formatVersion}"
                                         is UnityInspection.Unknown -> x.reason
                                         null -> "Unknown"
                                     }, maxLines = 2)
@@ -221,13 +221,13 @@ private fun AssetStudioApp() {
                 }
                 when (val info = current?.inspection) {
                     is UnityInspection.UnityFs -> {
-                        Text("Bundle entries (\${info.bundle.nodes.size})", style = MaterialTheme.typography.titleMedium)
-                        Text("Unity \${info.bundle.header.engineVersion} • Format \${info.bundle.header.formatVersion}")
+                        Text("Bundle entries (${info.bundle.nodes.size})", style = MaterialTheme.typography.titleMedium)
+                        Text("Unity ${info.bundle.header.engineVersion} • Format ${info.bundle.header.formatVersion}")
                         LazyColumn(Modifier.weight(0.62f)) {
                             items(info.bundle.nodes) { node ->
                                 ListItem(
                                     headlineContent = { Text(node.path) },
-                                    supportingContent = { Text("\${node.size} bytes") },
+                                    supportingContent = { Text("${node.size} bytes") },
                                     trailingContent = {
                                         TextButton(onClick = {
                                             pendingNode = node
@@ -249,8 +249,8 @@ private fun AssetStudioApp() {
                         }
                     }
                     is UnityInspection.Zip -> {
-                        Text("محتویات ZIP (\${info.info.entryCount})", style = MaterialTheme.typography.titleMedium)
-                        Text("Unity Bundle: \${info.info.bundles.size} • SerializedFile: \${info.info.serializedFiles.size}")
+                        Text("محتویات ZIP (${info.info.entryCount})", style = MaterialTheme.typography.titleMedium)
+                        Text("Unity Bundle: ${info.info.bundles.size} • SerializedFile: ${info.info.serializedFiles.size}")
                         LazyColumn(Modifier.weight(0.62f)) {
                             items(info.info.entries) { name ->
                                 Text(name, Modifier.fillMaxWidth().padding(vertical = 5.dp))
@@ -261,14 +261,14 @@ private fun AssetStudioApp() {
                     is UnityInspection.Serialized -> {
                         val h = info.header
                         Text("SerializedFile header", style = MaterialTheme.typography.titleMedium)
-                        Text("Format version: \${h.formatVersion}")
-                        Text("File size: \${h.fileSize} bytes")
-                        Text("Metadata size: \${h.metadataSize} bytes")
-                        Text("Data offset: \${h.dataOffset}")
-                        Text("Endian: \${h.endian}")
-                        Text("Unity version: \${h.unityVersion ?: "نامشخص"}")
-                        Text("Target platform: \${h.targetPlatform ?: "نامشخص"}")
-                        Text("TypeTree: \${h.typeTreeEnabled ?: "نامشخص"}")
+                        Text("Format version: ${h.formatVersion}")
+                        Text("File size: ${h.fileSize} bytes")
+                        Text("Metadata size: ${h.metadataSize} bytes")
+                        Text("Data offset: ${h.dataOffset}")
+                        Text("Endian: ${h.endian}")
+                        Text("Unity version: ${h.unityVersion ?: "نامشخص"}")
+                        Text("Target platform: ${h.targetPlatform ?: "نامشخص"}")
+                        Text("TypeTree: ${h.typeTreeEnabled ?: "نامشخص"}")
                         Text("این نسخه هدر و متادیتای ابتدایی را می‌خواند؛ جدول Objectها و TypeTree در مرحله بعد تکمیل می‌شود.")
                     }
                     is UnityInspection.Unknown -> Text(info.reason)
