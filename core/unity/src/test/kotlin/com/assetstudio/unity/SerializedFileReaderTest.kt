@@ -36,7 +36,7 @@ class SerializedFileReaderTest {
         DataOutputStream(file).use { header ->
             header.writeInt(metadata.size())
             header.writeInt(fileSize)
-            header.writeInt(17)
+            header.writeInt(19)
             header.writeInt(dataOffset)
             header.writeByte(0) // little endian metadata
             header.write(byteArrayOf(0, 0, 0))
