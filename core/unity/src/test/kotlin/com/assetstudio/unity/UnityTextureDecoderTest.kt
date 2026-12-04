@@ -187,7 +187,15 @@ class UnityTextureDecoderTest {
         val block = ByteArray(8)
         block[3] = 2 // Opaque bit; differential mode with selector zero.
         val pixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(block, 0)
-        assertEquals(listOf(2, 2, 2, 255), pixels[0].toList())
+        assertEquals(listOf(0, 0, 0, 255), pixels[0].toList())
+
+        // Opaque RGB8A1 selector 01 uses the large positive modifier (+8
+        // for table zero), not the standard ETC1 selector-zero modifier.
+        val positiveSelector = ByteArray(8)
+        positiveSelector[3] = 2 // opaque bit
+        positiveSelector[7] = 1 // LSB for texel (0, 0): selector 01
+        val positivePixels = UnityTextureDecoder.decodeEtc2PunchthroughBlock(positiveSelector, 0)
+        assertEquals(listOf(8, 8, 8, 255), positivePixels[0].toList())
     }
 
     @Test
