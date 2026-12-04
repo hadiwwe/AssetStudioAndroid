@@ -130,7 +130,7 @@ object AnimationClipExporter {
         val baseIndex = aclCount + streamCount + denseCount
         require(baseIndex <= Int.MAX_VALUE) { "ConstantClip binding offset is too large" }
         val frameCount = count(dense, "m_FrameCount", "frameCount")
-        val sampleRate = count(dense, "m_SampleRate", "sampleRate").toFloat()
+        val sampleRate = ((dense?.get("m_SampleRate") ?: dense?.get("sampleRate")) as? Number)?.toFloat() ?: 0f
         val denseEnd = if (sampleRate > 0f) frameCount.toFloat() / sampleRate else 0f
         val streamedFrames = streamed?.let {
             runCatching { AnimationClipStreamDecoder.decodeStreamed(it).frames }.getOrNull()
