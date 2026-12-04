@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream
 
 data class SerializedObjectPointer(val fileId: Int, val pathId: Long)
 
+data class SerializedStreamedResource(val path: String, val offset: Long, val size: Long)
+
 data class SerializedObjectFieldsPreview(val className: String, val fields: Map<String, Any?>, val byteSize: Int)
 
 data class TextAssetPreview(
@@ -77,11 +79,40 @@ object SerializedObjectDecoder {
             else -> listOf("m_ImageData", "image data", "m_TextureData")
         }
         val payload = names.firstNotNullOfOrNull { findField(preview.fields, it) as? ByteArray }
-            ?: findFirstByteArray(preview.fields)
-            ?: error("No binary media payload field was found in the TypeTree data")
-        require(payload.isNotEmpty()) { "Media payload is empty" }
+            ?.takeIf { it.isNotEmpty() }
+            ?: findFirstByteArray(preview.fields)?.takeIf { it.isNotEmpty() }
+        if (payload == null) {
+            if (findStreamedResource(preview.fields) != null) return "Unity streamed resource" to ByteArray(0)
+            error("No inline media payload or streamed-resource reference was found in the TypeTree data")
+        }
         val format = UnityAssetFeatureSupport.detectPayloadFormat(payload) ?: "Unity raw/compressed data"
         return format to payload
+    }
+
+    /**
+     * Reads Texture2D/AudioClip StreamingInfo or StreamedResource metadata.
+     * Unity may store the actual bytes in a companion .resS/.resource file.
+     */
+    fun findStreamedResource(fields: Map<String, Any?>): SerializedStreamedResource? {
+        val value = findField(fields, "m_StreamData")
+            ?: findField(fields, "m_Resource")
+            ?: findField(fields, "m_ExternalResources")
+            ?: return null
+        val map = value as? Map<*, *> ?: return null
+        val path = (map["path"] ?: map["m_Source"] ?: map["source"]) as? String
+            ?: return null
+        if (path.isBlank()) return null
+        fun number(value: Any?): Long? = when (value) {
+            is Long -> value.takeIf { it >= 0L }
+            is Int -> value.toLong().takeIf { it >= 0L }
+            is UInt -> value.toLong()
+            is ULong -> value.takeIf { it <= Long.MAX_VALUE.toULong() }?.toLong()
+            else -> null
+        }
+        val offset = number(map["offset"] ?: map["m_Offset"]) ?: return null
+        val size = number(map["size"] ?: map["m_Size"]) ?: return null
+        if (size <= 0L) return null
+        return SerializedStreamedResource(path, offset, size)
     }
 
     fun findObjectPointer(fields: Map<String, Any?>, fieldName: String): SerializedObjectPointer? {
