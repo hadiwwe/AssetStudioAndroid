@@ -242,7 +242,6 @@ object UnityTextureDecoder {
             else -> 0 // differential
         }
         if (mode == 3) return decodeEtc2Planar(data, offset)
-        if (mode == 0 && opaque) return decodeEtc1Block(data, offset)
 
         val pixels = when (mode) {
             1 -> decodeEtc2T(data, offset)
