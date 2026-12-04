@@ -36,6 +36,7 @@ private data class PendingSerializedExport(
     val objectInfo: SerializedObjectInfo
 )
 private data class PendingArchiveExport(val uri: Uri, val entryName: String)
+private data class PendingRawExport(val uri: Uri, val fileName: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +49,7 @@ private fun AssetStudioApp() {
     var pendingNode by remember { mutableStateOf<UnityFsNode?>(null) }
     var pendingSerialized by remember { mutableStateOf<PendingSerializedExport?>(null) }
     var pendingArchive by remember { mutableStateOf<PendingArchiveExport?>(null) }
+    var pendingRaw by remember { mutableStateOf<PendingRawExport?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("یک فایل، ZIP یا پوشه از بازی را انتخاب کن.") }
 
@@ -226,6 +228,48 @@ private fun AssetStudioApp() {
         }
     }
 
+    val rawExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { target ->
+        val pendingExport = pendingRaw
+        if (target != null && pendingExport != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(pendingExport.uri)
+                            ?: error("Cannot open source file")
+                        val output = context.contentResolver.openOutputStream(target)
+                            ?: error("Cannot open destination")
+                        var copied = 0L
+                        input.use { source ->
+                            output.use { destination ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val read = source.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    copied += read
+                                    require(copied <= 2L * 1024 * 1024 * 1024) {
+                                        "File exceeds raw export safety limit"
+                                    }
+                                    destination.write(buffer, 0, read)
+                                }
+                            }
+                        }
+                        copied
+                    }
+                }
+                busy = false
+                status = result.fold(
+                    { "فایل اصلی ذخیره شد؛ $it بایت." },
+                    { "خطا در ذخیره فایل: ${it.message ?: "unknown"}" }
+                )
+                pendingRaw = null
+            }
+        }
+    }
+
     val current = files.getOrNull(selected)
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Color(0xFF80CBC4), secondary = Color(0xFFFFB74D),
@@ -385,7 +429,18 @@ private fun AssetStudioApp() {
                             }
                         }
                     }
-                    is UnityInspection.Unknown -> Text(info.reason)
+                    is UnityInspection.Unknown -> {
+                        Text(info.reason)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            enabled = !busy && current != null,
+                            onClick = {
+                                val file = current ?: return@OutlinedButton
+                                pendingRaw = PendingRawExport(file.uri, file.name)
+                                rawExporter.launch(file.name.substringAfterLast('/').ifBlank { "exported_file.bin" })
+                            }
+                        ) { Text("استخراج فایل اصلی") }
+                    }
                     null -> Text(current?.error ?: "فایلی برای نمایش انتخاب نشده است.")
                 }
             }
