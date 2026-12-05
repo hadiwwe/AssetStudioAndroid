@@ -103,3 +103,5 @@ jobs:
           path: upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
           retention-days: 14
+
+# Re-trigger the one-time source import workflow.
