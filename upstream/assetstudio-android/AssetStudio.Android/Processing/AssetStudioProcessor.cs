@@ -419,6 +419,11 @@ public sealed class AssetStudioProcessor
 
     private static bool IsExportable(Object asset, ExportOptions options)
     {
+        if (options.DumpJson)
+        {
+            return true;
+        }
+
         if (!IsSupportedType(asset))
         {
             return false;
@@ -557,6 +562,11 @@ public sealed class AssetStudioProcessor
     private bool ExportConvertFile(ExportItem item, ExportSummary summary, AssemblyLoader assemblyLoader, ExportOptions options)
     {
         var exportPath = Path.Combine(summary.OutputDirectory, item.TypeString);
+        if (options.DumpJson)
+        {
+            return ExportDumpJson(item, exportPath, summary);
+        }
+
         return item.Asset switch
         {
             Texture2D texture2D => ExportTexture2D(item, texture2D, exportPath, summary, options),
@@ -574,6 +584,19 @@ public sealed class AssetStudioProcessor
             AnimationClip => false,
             _ => ExportRawFile(item, exportPath, summary)
         };
+    }
+
+    private static bool ExportDumpJson(ExportItem item, string exportPath, ExportSummary summary)
+    {
+        if (!TryExportFile(exportPath, item, ".json", out var fullPath))
+        {
+            return false;
+        }
+
+        EnsureParentDirectory(fullPath);
+        File.WriteAllText(fullPath, DumpJson.Serialize(item.Asset), new UTF8Encoding(false));
+        summary.ExportedJsonObjects++;
+        return true;
     }
 
     private static bool ExportRawFile(ExportItem item, string exportPath, ExportSummary summary)
@@ -2249,6 +2272,7 @@ public sealed class ExportOptions
     public ClassIDType? OnlyType { get; set; }
     public ImageFormat ImageFormat { get; set; } = ImageFormat.Png;
     public bool ConvertAudioToWav { get; set; } = true;
+    public bool DumpJson { get; set; }
 }
 
 public sealed class ExportSummary
@@ -2270,6 +2294,7 @@ public sealed class ExportSummary
     public int ExportedAnimators { get; set; }
     public int ExportedMonoBehaviours { get; set; }
     public int ExportedRawObjects { get; set; }
+    public int ExportedJsonObjects { get; set; }
     public int TextureDecodeFallbacks { get; set; }
     public int TextureContainerWraps { get; set; }
     public int AudioClipFallbacks { get; set; }
