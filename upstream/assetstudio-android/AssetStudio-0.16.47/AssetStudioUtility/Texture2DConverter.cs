@@ -44,6 +44,35 @@ namespace AssetStudio
             }
         }
 
+        /// <summary>
+        /// Creates a decoder for a standalone texture payload, such as one Texture2DArray slice.
+        /// </summary>
+        public Texture2DConverter(ResourceReader resourceReader, int width, int height, TextureFormat textureFormat, int[] unityVersion, BuildTarget targetPlatform)
+        {
+            reader = resourceReader;
+            m_Width = width;
+            m_Height = height;
+            m_TextureFormat = textureFormat;
+            version = unityVersion;
+            platform = targetPlatform;
+
+            if (!AdjustDimensionsForDataSize(reader.Size))
+            {
+                canDecode = false;
+            }
+
+            var outSize = (long)m_Width * m_Height * 4;
+            if (outSize <= 0 || outSize > int.MaxValue)
+            {
+                canDecode = false;
+                outPutSize = 0;
+            }
+            else
+            {
+                outPutSize = (int)outSize;
+            }
+        }
+
         public bool DecodeTexture2D(byte[] bytes)
         {
             if (!canDecode || reader.Size <= 0 || m_Width <= 0 || m_Height <= 0 || outPutSize <= 0)
