@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\AssetStudio-0.16.47\AssetStudio\AssetStudio.csproj" />
+    <ProjectReference Include="..\razviar-assetstudio\AssetStudio\AssetStudio.csproj" />
     <ProjectReference Include="..\AssetStudio-0.16.47\AssetStudioUtility\AssetStudioUtility.csproj" />
   </ItemGroup>
 
