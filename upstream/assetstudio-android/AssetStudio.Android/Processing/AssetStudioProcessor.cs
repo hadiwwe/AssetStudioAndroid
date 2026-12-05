@@ -452,6 +452,7 @@ public sealed class AssetStudioProcessor
         return asset switch
         {
             Texture2D => true,
+            Texture2DArray => true,
             AudioClip => true,
             VideoClip => true,
             Shader => true,
@@ -471,6 +472,7 @@ public sealed class AssetStudioProcessor
         return asset switch
         {
             Texture2D => ClassIDType.Texture2D,
+            Texture2DArray => ClassIDType.Texture2DArray,
             AudioClip => ClassIDType.AudioClip,
             VideoClip => ClassIDType.VideoClip,
             Shader => ClassIDType.Shader,
@@ -492,6 +494,9 @@ public sealed class AssetStudioProcessor
         {
             case Texture2D texture2D:
                 name = texture2D.m_Name;
+                break;
+            case Texture2DArray textureArray:
+                name = textureArray.m_Name;
                 break;
             case AudioClip audioClip:
                 name = audioClip.m_Name;
@@ -555,6 +560,7 @@ public sealed class AssetStudioProcessor
         return item.Asset switch
         {
             Texture2D texture2D => ExportTexture2D(item, texture2D, exportPath, summary, options),
+            Texture2DArray textureArray => ExportTexture2DArray(item, textureArray, exportPath, summary, options),
             AudioClip audioClip => ExportAudioClip(item, audioClip, exportPath, summary, options),
             Shader shader => ExportShader(item, shader, exportPath, summary),
             TextAsset textAsset => ExportTextAsset(item, textAsset, exportPath, summary),
@@ -643,6 +649,64 @@ public sealed class AssetStudioProcessor
         File.WriteAllBytes(texPath, outputData);
         summary.ExportedRawObjects++;
         return true;
+    }
+
+    private static bool ExportTexture2DArray(ExportItem item, Texture2DArray textureArray, string exportPath, ExportSummary summary, ExportOptions options)
+    {
+        if (textureArray.m_Depth <= 0 || textureArray.image_data == null || textureArray.SliceSize <= 0)
+        {
+            return false;
+        }
+
+        var exportedAny = false;
+        var imageExtension = GetImageFileExtension(options.ImageFormat);
+        var sliceSize = textureArray.SliceSize;
+
+        for (var index = 0; index < textureArray.m_Depth; index++)
+        {
+            var sliceItem = new ExportItem(item.Asset)
+            {
+                Name = SanitizeFileName($"{item.Name}_{index}"),
+                UniqueId = $"{item.UniqueId}_{index}",
+                Container = item.Container
+            };
+
+            if (TryExportFile(exportPath, sliceItem, imageExtension, out var imagePath))
+            {
+                try
+                {
+                    using var stream = textureArray.ConvertSliceToStream(index, options.ImageFormat, true);
+                    if (stream != null)
+                    {
+                        stream.Position = 0;
+                        EnsureParentDirectory(imagePath);
+                        using var file = File.Create(imagePath);
+                        stream.CopyTo(file);
+                        summary.ExportedTextures++;
+                        exportedAny = true;
+                        continue;
+                    }
+                }
+                catch
+                {
+                    // Preserve the slice as raw data when this device cannot decode its format.
+                }
+            }
+
+            var raw = textureArray.image_data.Slice((long)index * sliceSize, sliceSize).GetData();
+            if (raw == null || raw.Length == 0 ||
+                !TryExportFile(exportPath, sliceItem, ".tex", out var rawPath))
+            {
+                continue;
+            }
+
+            EnsureParentDirectory(rawPath);
+            File.WriteAllBytes(rawPath, raw);
+            summary.ExportedRawObjects++;
+            exportedAny = true;
+        }
+
+        return exportedAny;
     }
 
     private static bool ExportAudioClip(ExportItem item, AudioClip audioClip, string exportPath, ExportSummary summary, ExportOptions options)
