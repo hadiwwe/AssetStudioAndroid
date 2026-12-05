@@ -27,7 +27,6 @@ namespace AssetStudio
             m_TextureFormat = m_Texture2D.m_TextureFormat;
             version = m_Texture2D.version;
             platform = m_Texture2D.platform;
-            ApplyMipsStripped(m_Texture2D.m_MipsStripped);
             if (!AdjustDimensionsForDataSize(reader.Size))
             {
                 canDecode = false;
