@@ -845,7 +845,7 @@ namespace AssetStudio
                             var track = iAnim.FindTrack(FixBonePath(animationClip, m_EulerCurve.path));
                             foreach (var m_Curve in m_EulerCurve.curve.m_Curve)
                             {
-                                track.Rotations.Add(new ImportedKeyframe<Vector3>(m_Curve.time, new Vector3(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z)));
+                                track.Rotations.Add(new ImportedKeyframe<Quaternion>(m_Curve.time, Fbx.EulerToQuaternion(new Vector3(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z))));
                             }
                         }
                     }
@@ -981,12 +981,12 @@ namespace AssetStudio
                         )));
                         break;
                     case 4:
-                        track.Rotations.Add(new ImportedKeyframe<Vector3>(time, new Vector3
+                        track.Rotations.Add(new ImportedKeyframe<Quaternion>(time, Fbx.EulerToQuaternion(new Vector3
                         (
                             data[curveIndex++ + offset],
                             -data[curveIndex++ + offset],
                             -data[curveIndex++ + offset]
-                        )));
+                        ))));
                         break;
                     default:
                         curveIndex++;
