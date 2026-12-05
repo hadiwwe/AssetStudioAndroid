@@ -51,7 +51,7 @@ namespace AssetStudio
         public ModelConverter(string rootName, List<GameObject> m_GameObjects, ImageFormat imageFormat, AnimationClip[] animationList = null)
         {
             this.imageFormat = imageFormat;
-            RootFrame = CreateFrame(rootName, Vector3.Zero, new Quaternion(0, 0, 0, 0), Vector3.One);
+            RootFrame = CreateFrame(rootName, Vector3.Zero, new Quaternion(0, 0, 0, 1), Vector3.One);
             foreach (var m_GameObject in m_GameObjects)
             {
                 if (m_GameObject.m_Animator != null && animationList == null)
@@ -218,7 +218,7 @@ namespace AssetStudio
 
         private ImportedFrame ConvertTransform(Transform trans)
         {
-            var frame = new ImportedFrame(trans.m_Children.Length);
+            var frame = new ImportedFrame(trans.m_Children.Count);
             transformDictionary.Add(trans, frame);
             trans.m_GameObject.TryGet(out var m_GameObject);
             frame.Name = m_GameObject.m_Name;
@@ -237,7 +237,7 @@ namespace AssetStudio
         private static void SetFrame(ImportedFrame frame, Vector3 t, Quaternion q, Vector3 s)
         {
             frame.LocalPosition = new Vector3(-t.X, t.Y, t.Z);
-            frame.LocalRotation = Fbx.QuaternionToEuler(new Quaternion(q.X, -q.Y, -q.Z, q.W));
+            frame.LocalRotation = new Quaternion(q.X, -q.Y, -q.Z, q.W);
             frame.LocalScale = s;
         }
 
@@ -301,7 +301,7 @@ namespace AssetStudio
             iMesh.hasColor = mesh.m_Colors?.Length > 0;
 
             int firstFace = 0;
-            for (int i = 0; i < mesh.m_SubMeshes.Length; i++)
+            for (int i = 0; i < mesh.m_SubMeshes.Count; i++)
             {
                 int numFaces = (int)mesh.m_SubMeshes[i].indexCount / 3;
                 if (subHashSet.Count > 0 && !subHashSet.Contains(i))
@@ -312,7 +312,7 @@ namespace AssetStudio
                 var submesh = mesh.m_SubMeshes[i];
                 var iSubmesh = new ImportedSubmesh();
                 Material mat = null;
-                if (i - firstSubMesh < meshR.m_Materials.Length)
+                if (i - firstSubMesh < meshR.m_Materials.Count)
                 {
                     if (meshR.m_Materials[i - firstSubMesh].TryGet(out var m_Material))
                     {
@@ -401,7 +401,7 @@ namespace AssetStudio
                     }
                 }
                 //BoneInfluence
-                if (mesh.m_Skin?.Length > 0)
+                if (mesh.m_Skin?.Count > 0)
                 {
                     var inf = mesh.m_Skin[j];
                     iVertex.BoneIndices = new int[4];
@@ -424,7 +424,7 @@ namespace AssetStudio
                  * 2 - m_BoneNameHashes
                  */
                 var boneType = 0;
-                if (sMesh.m_Bones.Length > 0)
+                if (sMesh.m_Bones.Count > 0)
                 {
                     if (sMesh.m_Bones.Length == mesh.m_BindPose.Length)
                     {
@@ -494,12 +494,12 @@ namespace AssetStudio
                 }
 
                 //Morphs
-                if (mesh.m_Shapes?.channels?.Length > 0)
+                if (mesh.m_Shapes?.channels?.Count > 0)
                 {
                     var morph = new ImportedMorph();
                     MorphList.Add(morph);
                     morph.Path = iMesh.Path;
-                    morph.Channels = new List<ImportedMorphChannel>(mesh.m_Shapes.channels.Length);
+                    morph.Channels = new List<ImportedMorphChannel>(mesh.m_Shapes.channels.Count);
                     for (int i = 0; i < mesh.m_Shapes.channels.Length; i++)
                     {
                         var channel = new ImportedMorphChannel();
@@ -529,7 +529,7 @@ namespace AssetStudio
                             {
                                 var destVertex = new ImportedMorphVertex();
                                 keyframe.VertexList.Add(destVertex);
-                                var morphVertex = mesh.m_Shapes.vertices[j];
+                                var morphVertex = mesh.m_Shapes.vertices[(int)j];
                                 destVertex.Index = morphVertex.index;
                                 var sourceVertex = iMesh.VertexList[(int)morphVertex.index];
                                 destVertex.Vertex = new ImportedVertex();
@@ -810,7 +810,7 @@ namespace AssetStudio
                         {
                             var quat = quats[i];
                             var value = Fbx.QuaternionToEuler(new Quaternion(quat.X, -quat.Y, -quat.Z, quat.W));
-                            track.Rotations.Add(new ImportedKeyframe<Vector3>(times[i], value));
+                            track.Rotations.Add(new ImportedKeyframe<Quaternion>(times[i], new Quaternion(quat.X, -quat.Y, -quat.Z, quat.W)));
                         }
                     }
                     foreach (var m_RotationCurve in animationClip.m_RotationCurves)
@@ -818,8 +818,8 @@ namespace AssetStudio
                         var track = iAnim.FindTrack(FixBonePath(animationClip, m_RotationCurve.path));
                         foreach (var m_Curve in m_RotationCurve.curve.m_Curve)
                         {
-                            var value = Fbx.QuaternionToEuler(new Quaternion(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z, m_Curve.value.W));
-                            track.Rotations.Add(new ImportedKeyframe<Vector3>(m_Curve.time, value));
+                            var value = new Quaternion(m_Curve.value.X, -m_Curve.value.Y, -m_Curve.value.Z, m_Curve.value.W);
+                            track.Rotations.Add(new ImportedKeyframe<Quaternion>(m_Curve.time, value));
                         }
                     }
                     foreach (var m_PositionCurve in animationClip.m_PositionCurves)
@@ -884,7 +884,7 @@ namespace AssetStudio
                     {
                         var frame = streamedFrames[frameIndex];
                         var streamedValues = frame.keyList.Select(x => x.value).ToArray();
-                        for (int curveIndex = 0; curveIndex < frame.keyList.Length;)
+                        for (int curveIndex = 0; curveIndex < frame.keyList.Count;)
                         {
                             ReadCurveData(iAnim, m_ClipBindingConstant, frame.keyList[curveIndex].index, frame.time, streamedValues, 0, ref curveIndex);
                         }
@@ -970,7 +970,7 @@ namespace AssetStudio
                             -data[curveIndex++ + offset],
                             data[curveIndex++ + offset]
                         ));
-                        track.Rotations.Add(new ImportedKeyframe<Vector3>(time, value));
+                        track.Rotations.Add(new ImportedKeyframe<Quaternion>(time, value));
                         break;
                     case 3:
                         track.Scalings.Add(new ImportedKeyframe<Vector3>(time, new Vector3
