@@ -963,13 +963,13 @@ namespace AssetStudio
                         )));
                         break;
                     case 2:
-                        var value = Fbx.QuaternionToEuler(new Quaternion
+                        var value = new Quaternion
                         (
                             data[curveIndex++ + offset],
                             -data[curveIndex++ + offset],
                             -data[curveIndex++ + offset],
                             data[curveIndex++ + offset]
-                        ));
+                        );
                         track.Rotations.Add(new ImportedKeyframe<Quaternion>(time, value));
                         break;
                     case 3:
