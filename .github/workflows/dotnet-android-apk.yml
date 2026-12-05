@@ -1,10 +1,7 @@
-name: Build FoxCoder AssetStudio Android APK
+name: Build AssetStudio Android APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/dotnet-android-apk.yml"
 
 permissions:
   contents: read
@@ -12,17 +9,16 @@ permissions:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout project repository
         uses: actions/checkout@v4
 
-      - name: Checkout FoxCoder Android port
-        uses: actions/checkout@v4
-        with:
-          repository: FoxCoderGit/assetstudio-android
-          ref: main
-          path: foxcoder-assetstudio
+      - name: Check that the complete upstream source is present
+        shell: bash
+        run: |
+          test -f upstream/assetstudio-android/AssetStudio.Android/AssetStudio.Android.csproj
+          test -f upstream/assetstudio-android/AssetStudio-0.16.47/AssetStudio/AssetStudio.csproj
 
       - name: Install .NET 10
         uses: actions/setup-dotnet@v4
@@ -43,10 +39,10 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=AssetStudio Android,O=AssetStudio,C=US"
 
-      - name: Build and sign installable APK
+      - name: Build and sign installable APK from the local copy
         shell: bash
         run: |
-          dotnet publish foxcoder-assetstudio/AssetStudio.Android/AssetStudio.Android.csproj \
+          dotnet publish upstream/assetstudio-android/AssetStudio.Android/AssetStudio.Android.csproj \
             --configuration Debug \
             --framework net10.0-android \
             -p:AndroidBuildApplicationPackage=true \
@@ -60,7 +56,10 @@ jobs:
       - name: Verify APK signature and package
         shell: bash
         run: |
-          APK="$(find foxcoder-assetstudio/AssetStudio.Android/bin/Debug/net10.0-android -type f -name '*.apk' -print -quit)"
+          APK="$(find upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android -type f -name '*Signed.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            APK="$(find upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android -type f -name '*.apk' -print -quit)"
+          fi
           if [ -z "$APK" ]; then
             echo "No APK was produced."
             exit 1
@@ -73,10 +72,10 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           echo "Verified APK: $APK"
 
-      - name: Upload signed APK
+      - name: Upload APK files
         uses: actions/upload-artifact@v4
         with:
-          name: FoxCoder-AssetStudio-Android-APK
-          path: foxcoder-assetstudio/AssetStudio.Android/bin/Debug/net10.0-android/*.apk
+          name: AssetStudio-Android-APK
+          path: upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
           retention-days: 14
