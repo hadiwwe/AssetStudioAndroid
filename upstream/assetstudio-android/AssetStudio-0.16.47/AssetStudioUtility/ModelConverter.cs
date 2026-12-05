@@ -426,14 +426,14 @@ namespace AssetStudio
                 var boneType = 0;
                 if (sMesh.m_Bones.Count > 0)
                 {
-                    if (sMesh.m_Bones.Length == mesh.m_BindPose.Length)
+                    if (sMesh.m_Bones.Count == mesh.m_BindPose.Length)
                     {
                         var verifiedBoneCount = sMesh.m_Bones.Count(x => x.TryGet(out _));
                         if (verifiedBoneCount > 0)
                         {
                             boneType = 1;
                         }
-                        if (verifiedBoneCount != sMesh.m_Bones.Length)
+                        if (verifiedBoneCount != sMesh.m_Bones.Count)
                         {
                             //尝试使用m_BoneNameHashes 4.3 and up
                             if (mesh.m_BindPose.Length > 0 && (mesh.m_BindPose.Length == mesh.m_BoneNameHashes?.Length))
@@ -463,7 +463,7 @@ namespace AssetStudio
 
                 if (boneType == 1)
                 {
-                    var boneCount = sMesh.m_Bones.Length;
+                    var boneCount = sMesh.m_Bones.Count;
                     iMesh.BoneList = new List<ImportedBone>(boneCount);
                     for (int i = 0; i < boneCount; i++)
                     {
@@ -500,7 +500,7 @@ namespace AssetStudio
                     MorphList.Add(morph);
                     morph.Path = iMesh.Path;
                     morph.Channels = new List<ImportedMorphChannel>(mesh.m_Shapes.channels.Count);
-                    for (int i = 0; i < mesh.m_Shapes.channels.Length; i++)
+                    for (int i = 0; i < mesh.m_Shapes.channels.Count; i++)
                     {
                         var channel = new ImportedMorphChannel();
                         morph.Channels.Add(channel);
