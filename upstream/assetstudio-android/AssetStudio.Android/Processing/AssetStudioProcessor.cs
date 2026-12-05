@@ -1085,7 +1085,7 @@ public sealed class AssetStudioProcessor
         {
             return false;
         }
-        if (mesh.m_Indices == null || mesh.m_SubMeshes == null || mesh.m_SubMeshes.Length == 0)
+        if (mesh.m_Indices == null || mesh.m_SubMeshes == null || mesh.m_SubMeshes.Count == 0)
         {
             return false;
         }
@@ -1130,7 +1130,7 @@ public sealed class AssetStudioProcessor
         }
 
         var sum = 0;
-        for (var i = 0; i < mesh.m_SubMeshes.Length; i++)
+        for (var i = 0; i < mesh.m_SubMeshes.Count; i++)
         {
             sb.AppendLine($"g {mesh.m_Name}_{i}");
             var indexCount = (int)mesh.m_SubMeshes[i].indexCount;
