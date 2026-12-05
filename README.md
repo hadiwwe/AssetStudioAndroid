@@ -38,12 +38,29 @@ This is an incremental Android implementation, not yet feature parity with deskt
 - Legacy UnityWeb/UnityRaw containers are not supported.
 - Large UnityFS bundles are currently read into bounded memory; a file-backed streaming implementation is still planned.
 
-## Development
+## FoxCoder .NET Android port (separate project)
 
-APK generation is intentionally manual-only while features are being developed. The Android APK workflow can be started with **Run workflow** only when a test build is needed. A separate **Unity Core Tests** workflow runs parser/exporter unit tests and compiles the ASTC native library on pushes and pull requests without building an APK.
+The complete public source snapshot from [FoxCoderGit/assetstudio-android](https://github.com/FoxCoderGit/assetstudio-android) is vendored at `upstream/assetstudio-android/`. It is kept separate from this repository's Kotlin/Jetpack Compose implementation; it has **not** been merged into or substituted for the Kotlin app.
+
+- Imported upstream source: 293 files, including AssetStudio 0.16.47, the .NET Android app, and native texture decoder libraries for arm64-v8a and x86_64.
+- Imported upstream revision: see [FOXCODER_SOURCE_COMMIT.txt](upstream/FOXCODER_SOURCE_COMMIT.txt).
+- Upstream build and feature caveats: [upstream README](upstream/assetstudio-android/README.md), [validation notes](upstream/assetstudio-android/VALIDATION.md), and [attribution](upstream/assetstudio-android/NOTICE.md).
+- Minimum Android API: 24. The generated APK package ID is `com.codebyfox.assetstudio.dotnet`.
+
+### Build and download the FoxCoder APK
+
+The **Import complete FoxCoder Android source** workflow checks out the latest upstream `main`, imports the complete source snapshot, builds a Debug APK with .NET 10 / Android workload, verifies its APK signature, and uploads the APK artifact. It can also be started manually from **Actions → Import complete FoxCoder Android source → Run workflow**.
+
+A separate **Build AssetStudio Android APK** workflow rebuilds from the already-imported local snapshot without fetching upstream. Both workflows upload an `AssetStudio-Android-APK` artifact containing signed and unsigned APKs. Use the **signed** APK for installation. Workflow artifacts are temporary and expire after 14 days.
+
+The current verified build completed successfully on 2026-12-05. The signed APK was produced and its signature verification passed in CI. Runtime testing on a physical Android device or emulator has not yet been performed.
+
+**Important upstream limitations:** this is an experimental port, not feature parity with desktop AssetStudio. Only arm64-v8a and x86_64 native decoder libraries are included. Some Unity formats and optional FBX/FMOD operations may be unavailable. The upstream README also documents separate SixLabors licensing requirements for Release builds and a dependency security advisory; do not treat this Debug build as a production-ready distribution.
+
+### Build this repository's Kotlin app
 
 Requires JDK 17, Android SDK platform 35, Android NDK 27.2.12479018 and CMake 3.22.1. The ASTC codec is fetched at the pinned Arm astc-encoder 5.4.0 tag during native configuration and is licensed under Apache-2.0.
 
     gradle :app:assembleDebug
 
-The debug APK is written to app/build/outputs/apk/debug/app-debug.apk.
+The Kotlin app's debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
