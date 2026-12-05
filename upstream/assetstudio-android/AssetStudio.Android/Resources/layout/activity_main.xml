@@ -123,6 +123,14 @@
                 android:checked="true"
                 android:text="@string/audio_to_wav"
                 android:textColor="#DDE5F5" />
+
+            <CheckBox
+                android:id="@+id/checkDumpJson"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/dump_json"
+                android:textColor="#DDE5F5" />
         </LinearLayout>
 
         <Button
