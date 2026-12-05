@@ -2,9 +2,6 @@ name: Import complete FoxCoder Android source
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/sync-foxcoder-source.yml"
 
 permissions:
   contents: write
@@ -106,6 +103,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Re-trigger the one-time source import workflow.
-
-# Rebase the import commit if the branch advanced while the runner started.
