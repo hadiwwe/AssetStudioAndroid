@@ -41,6 +41,7 @@ public class MainActivity : Activity
     {
         ("All Supported Types", null),
         ("Texture2D", ClassIDType.Texture2D),
+        ("Texture2DArray", ClassIDType.Texture2DArray),
         ("Sprite", ClassIDType.Sprite),
         ("AudioClip", ClassIDType.AudioClip),
         ("Font", ClassIDType.Font),
