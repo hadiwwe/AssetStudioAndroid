@@ -1,0 +1,105 @@
+name: Import complete FoxCoder Android source
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/sync-foxcoder-source.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  import-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout FoxCoder source
+        uses: actions/checkout@v4
+        with:
+          repository: FoxCoderGit/assetstudio-android
+          ref: main
+          path: foxcoder-source
+
+      - name: Copy the complete upstream repository
+        shell: bash
+        run: |
+          rm -rf upstream/assetstudio-android
+          mkdir -p upstream/assetstudio-android
+          tar --exclude=.git -cf - -C foxcoder-source . | tar -xf - -C upstream/assetstudio-android
+          git -C foxcoder-source rev-parse HEAD > upstream/FOXCODER_SOURCE_COMMIT.txt
+          echo "Imported source commit: $(cat upstream/FOXCODER_SOURCE_COMMIT.txt)"
+          echo "Imported files: $(find upstream/assetstudio-android -type f | wc -l)"
+
+      - name: Commit imported source into this repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add upstream/assetstudio-android upstream/FOXCODER_SOURCE_COMMIT.txt
+          if git diff --cached --quiet; then
+            echo "The vendored source is already up to date."
+          else
+            git commit -m "Import complete FoxCoder AssetStudio Android source"
+            git push origin HEAD:main
+          fi
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install .NET for Android workload
+        run: dotnet workload install android
+
+      - name: Create temporary APK signing key
+        shell: bash
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/assetstudio-debug.keystore" \
+            -storepass "android" \
+            -keypass "android" \
+            -alias "assetstudio" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AssetStudio Android,O=AssetStudio,C=US"
+
+      - name: Build APK from the imported source
+        shell: bash
+        run: |
+          dotnet publish upstream/assetstudio-android/AssetStudio.Android/AssetStudio.Android.csproj \
+            --configuration Debug \
+            --framework net10.0-android \
+            -p:AndroidBuildApplicationPackage=true \
+            -p:AndroidPackageFormats=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/assetstudio-debug.keystore" \
+            -p:AndroidSigningKeyAlias=assetstudio \
+            -p:AndroidSigningKeyPass=android \
+            -p:AndroidSigningStorePass=android
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          APK="$(find upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android -type f -name '*Signed.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            APK="$(find upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android -type f -name '*.apk' -print -quit)"
+          fi
+          test -n "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: AssetStudio-Android-APK
+          path: upstream/assetstudio-android/AssetStudio.Android/bin/Debug/net10.0-android/*.apk
+          if-no-files-found: error
+          retention-days: 14
