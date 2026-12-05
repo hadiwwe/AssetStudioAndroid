@@ -484,7 +484,7 @@ namespace AssetStudio
         private static string ConvertSerializedShaderRTBlendState(List<SerializedShaderRTBlendState> rtBlend, bool rtSeparateBlend)
         {
             var sb = new StringBuilder();
-            for (var i = 0; i < rtBlend.Length; i++)
+            for (var i = 0; i < rtBlend.Count; i++)
             {
                 var blend = rtBlend[i];
                 if (blend.srcBlend.val != 1f ||
