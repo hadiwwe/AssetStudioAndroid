@@ -11,6 +11,7 @@
     <string name="export_type">Export type</string>
     <string name="image_format">Image format (Texture2D/Sprite)</string>
     <string name="audio_to_wav">Convert AudioClip to WAV (when possible)</string>
+    <string name="dump_json">Export type-tree data as JSON</string>
 
     <string name="status_label">Status</string>
     <string name="status_ready">Ready</string>
