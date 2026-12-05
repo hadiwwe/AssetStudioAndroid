@@ -1,6 +1,9 @@
 name: Port Razviar AssetStudio core to Android
 
 on:
+  push:
+    branches:
+      - feature/razviar-2.7-android-port
   workflow_dispatch:
 
 permissions:
