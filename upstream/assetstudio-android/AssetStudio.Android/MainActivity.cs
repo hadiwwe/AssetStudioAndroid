@@ -31,6 +31,7 @@ public class MainActivity : Activity
     private Spinner? _exportTypeSpinner;
     private Spinner? _imageFormatSpinner;
     private CheckBox? _audioToWavCheck;
+    private CheckBox? _dumpJsonCheck;
     private ExportUpdateReceiver? _exportUpdateReceiver;
 
     private Uri? _selectedTreeUri;
@@ -76,6 +77,7 @@ public class MainActivity : Activity
         _exportTypeSpinner = FindViewById<Spinner>(Resource.Id.spinnerExportType);
         _imageFormatSpinner = FindViewById<Spinner>(Resource.Id.spinnerImageFormat);
         _audioToWavCheck = FindViewById<CheckBox>(Resource.Id.checkAudioToWav);
+        _dumpJsonCheck = FindViewById<CheckBox>(Resource.Id.checkDumpJson);
         _exportUpdateReceiver = new ExportUpdateReceiver(this);
 
         _selectButton!.Click += (_, _) => OpenFolderPicker();
@@ -185,7 +187,8 @@ public class MainActivity : Activity
         {
             OnlyType = s_exportTypeOptions[typeIndex].Type,
             ImageFormat = s_imageFormatOptions[imageIndex],
-            ConvertAudioToWav = _audioToWavCheck?.Checked ?? true
+            ConvertAudioToWav = _audioToWavCheck?.Checked ?? true,
+            DumpJson = _dumpJsonCheck?.Checked ?? false
         };
     }
 
