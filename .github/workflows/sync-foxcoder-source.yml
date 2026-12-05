@@ -48,6 +48,8 @@ jobs:
             echo "The vendored source is already up to date."
           else
             git commit -m "Import complete FoxCoder AssetStudio Android source"
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
 
@@ -105,3 +107,5 @@ jobs:
           retention-days: 14
 
 # Re-trigger the one-time source import workflow.
+
+# Rebase the import commit if the branch advanced while the runner started.
